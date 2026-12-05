@@ -24,6 +24,7 @@
 ### 构建与发布
 
 - 修复非 Windows 平台链接检测辅助函数的条件编译分支，消除阻断 macOS 构建的 Clippy `needless_bool` 错误，保持原检测语义与质量门槛。
+- 适配 Cargo 1.100 的测试构建目录布局，修复 CodeBuddy 原生测试进程的依赖查找；测试 PID 文件改为完整写入后再发布，避免并行检查偶发读取空文件。保留全部测试断言。
 - 将质量检查和安装包发布的 macOS runner 从已退役的 `macos-14` 迁移到受支持的 `macos-15`，继续校验 Apple Silicon 架构，并保留全部质量检查、制品验证和发布依赖门槛。
 - 迁移依据：[GitHub runner images](https://github.com/actions/runner-images) 与 [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
 

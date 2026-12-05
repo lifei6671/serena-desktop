@@ -15,6 +15,8 @@ pub(crate) mod discovery;
     reason = "CB7-002 准备 primitive，CB7-005 才接 execute lifecycle"
 )]
 pub(crate) mod fresh;
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod native_fixture_test_support;
 #[cfg(any(windows, target_os = "macos"))]
 #[allow(
     dead_code,

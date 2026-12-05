@@ -715,54 +715,12 @@ async fn typed_runtime_updates_reject_invalid_transition_and_other_provider() {
 
 /// 构建只接受 initialize/session/load 的 native peer；所有请求证据写在 Workspace 外。
 fn build_result_recovery_peer(directory: &std::path::Path) -> std::path::PathBuf {
-    use std::os::windows::process::CommandExt;
-    let deps = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_owned();
-    let library = std::fs::read_dir(&deps)
-        .unwrap()
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("libserde_json-")
-                && entry
-                    .path()
-                    .extension()
-                    .is_some_and(|value| value == "rlib")
-        })
-        .max_by_key(|entry| entry.metadata().unwrap().modified().unwrap())
-        .expect("built serde_json")
-        .path();
-    let binary = directory.join("result-recovery-peer.exe");
-    let output = std::process::Command::new("rustc")
-        .args([
-            "--edition=2024",
-            "--crate-name",
-            "codebuddy_result_recovery_child",
-        ])
-        .arg(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/codebuddy_result_recovery_child.rs"),
-        )
-        .arg("-L")
-        .arg(format!("dependency={}", deps.display()))
-        .arg("--extern")
-        .arg(format!("serde_json={}", library.display()))
-        .arg("-o")
-        .arg(&binary)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    binary
+    crate::agent::codebuddy::native_fixture_test_support::build_native_peer(
+        directory,
+        "codebuddy_result_recovery_child",
+        &["serde_json"],
+        "result-recovery-peer.exe",
+    )
 }
 
 /// 单个 crash window 使用独立真实 SQLite、Workspace、R1 与 native R2 peer。

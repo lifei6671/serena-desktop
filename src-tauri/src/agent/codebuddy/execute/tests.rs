@@ -8,9 +8,6 @@ use crate::agent::{
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
 struct Sink(PathBuf);
 
 #[tokio::test]
@@ -503,46 +500,12 @@ impl AgentEventSink for SlowTelemetry {
 
 /// 复用当前 Cargo 已构建依赖；fake child 本身独立 native executable。
 fn build(dir: &Path) -> PathBuf {
-    let deps = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_owned();
-    let mut command = std::process::Command::new("rustc");
-    command
-        .args(["--edition=2024", "--crate-name", "codebuddy_execute_child"])
-        .arg(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codebuddy_execute_child.rs"),
-        )
-        .arg("-L")
-        .arg(format!("dependency={}", deps.display()));
-    for name in ["rusqlite", "serde_json"] {
-        let library = std::fs::read_dir(&deps)
-            .unwrap()
-            .filter_map(Result::ok)
-            .filter(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with(&format!("lib{name}-"))
-                    && e.path().extension().is_some_and(|v| v == "rlib")
-            })
-            .max_by_key(|e| e.metadata().unwrap().modified().unwrap())
-            .expect("built dependency")
-            .path();
-        command
-            .arg("--extern")
-            .arg(format!("{name}={}", library.display()));
-    }
-    let binary = dir.join("peer.exe");
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
-    let output = command.arg("-o").arg(&binary).output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    binary
+    crate::agent::codebuddy::native_fixture_test_support::build_native_peer(
+        dir,
+        "codebuddy_execute_child",
+        &["rusqlite", "serde_json"],
+        "peer.exe",
+    )
 }
 
 /// Workspace 与 Store/control 分离，所有真实文件 delta 可完整核对。
