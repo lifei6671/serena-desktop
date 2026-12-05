@@ -34,3 +34,6 @@ docs/assets/
 docs/tasks/
 .workbuddy/
 .cargo-cache/
+
+# 本机诊断、凭据副本与验收临时数据
+.tmp/

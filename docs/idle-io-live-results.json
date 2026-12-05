@@ -1,0 +1,1080 @@
+{
+  "scope": "serena-desktop.exe main process only; 32 logical CPUs; logical IO, not physical disk; no external task requests",
+  "same_state_before_divided_by_after": {
+    "read_bytes_per_second": 2185.6430400118065,
+    "read_operations_per_second": 1064.5909776203614,
+    "write_bytes_per_second": 13.786493340343087,
+    "cpu_percent_machine": 14.747459705219546
+  },
+  "measurements": {
+    "before_tray_hidden": {
+      "duration_seconds": 30.000337299999956,
+      "logical_processors": 32,
+      "sample_count": 30,
+      "average": {
+        "read_bytes_per_second": 205075697.06557962,
+        "read_operations_per_second": 44712.36395065471,
+        "write_bytes_per_second": 54630.719101948314,
+        "cpu_percent_machine": 2.376275366077304
+      },
+      "median": {
+        "read_bytes_per_second": 194632438.78949177,
+        "read_operations_per_second": 45929.67246707098,
+        "write_bytes_per_second": 6381.65411246615,
+        "cpu_percent_machine": 2.781851961151099,
+        "cpu_percent_one_core": 89.01926275683516
+      },
+      "p95": {
+        "read_bytes_per_second": 275704562.4636002,
+        "read_operations_per_second": 67352.14490635128,
+        "write_bytes_per_second": 157334.80739831427,
+        "cpu_percent_machine": 3.2216378902615403,
+        "cpu_percent_one_core": 103.09241248836929
+      },
+      "samples": [
+        {
+          "elapsed_seconds": 1.0002826999989338,
+          "read_bytes_per_second": 195150153.0519403,
+          "read_operations_per_second": 47885.462779723224,
+          "write_bytes_per_second": 157354.5158785289,
+          "cpu_percent_machine": 2.440716259516037,
+          "cpu_percent_one_core": 78.10292030451319
+        },
+        {
+          "elapsed_seconds": 1.0001881000007415,
+          "read_bytes_per_second": 156896816.70866075,
+          "read_operations_per_second": 21968.86765597762,
+          "write_bytes_per_second": 6381.799583493613,
+          "cpu_percent_machine": 1.269292496080546,
+          "cpu_percent_one_core": 40.617359874577474
+        },
+        {
+          "elapsed_seconds": 1.000547199999346,
+          "read_bytes_per_second": 275704562.4636002,
+          "read_operations_per_second": 67352.14490635128,
+          "write_bytes_per_second": 223.87749423530084,
+          "cpu_percent_machine": 2.976886672614692,
+          "cpu_percent_one_core": 95.26037352367014
+        },
+        {
+          "elapsed_seconds": 1.0004080000016984,
+          "read_bytes_per_second": 180793117.40779057,
+          "read_operations_per_second": 44377.893819246376,
+          "write_bytes_per_second": 157334.80739831427,
+          "cpu_percent_machine": 2.5868351962355427,
+          "cpu_percent_one_core": 82.77872627953737
+        },
+        {
+          "elapsed_seconds": 1.0004095999993297,
+          "read_bytes_per_second": 164103599.16589165,
+          "read_operations_per_second": 23717.285399916094,
+          "write_bytes_per_second": 6044.524162906925,
+          "cpu_percent_machine": 1.2690114629056444,
+          "cpu_percent_one_core": 40.60836681298062
+        },
+        {
+          "elapsed_seconds": 1.0005901000004087,
+          "read_bytes_per_second": 257853059.90924218,
+          "read_operations_per_second": 62992.827932211454,
+          "write_bytes_per_second": 335.80184333211247,
+          "cpu_percent_machine": 3.1231570250382488,
+          "cpu_percent_one_core": 99.94102480122396
+        },
+        {
+          "elapsed_seconds": 1.000582900000154,
+          "read_bytes_per_second": 194114724.52704328,
+          "read_operations_per_second": 47631.23575267243,
+          "write_bytes_per_second": 157195.37081832578,
+          "cpu_percent_machine": 2.9767804596696,
+          "cpu_percent_one_core": 95.2569747094272
+        },
+        {
+          "elapsed_seconds": 1.0004119999994145,
+          "read_bytes_per_second": 167052895.2072724,
+          "read_operations_per_second": 24455.924159260703,
+          "write_bytes_per_second": 6604.2790370406055,
+          "cpu_percent_machine": 1.2690084185323076,
+          "cpu_percent_one_core": 40.608269393033844
+        },
+        {
+          "elapsed_seconds": 1.0005295999999362,
+          "read_bytes_per_second": 261769914.65321636,
+          "read_operations_per_second": 63950.13201009154,
+          "write_bytes_per_second": 223.88143239341872,
+          "cpu_percent_machine": 3.025741317398499,
+          "cpu_percent_one_core": 96.82372215675197
+        },
+        {
+          "elapsed_seconds": 1.000389200000427,
+          "read_bytes_per_second": 186273830.2251968,
+          "read_operations_per_second": 45704.211920700945,
+          "write_bytes_per_second": 157225.80771556994,
+          "cpu_percent_machine": 2.2452199104099098,
+          "cpu_percent_one_core": 71.84703713311711
+        },
+        {
+          "elapsed_seconds": 1.000392699999793,
+          "read_bytes_per_second": 136331015.8101196,
+          "read_operations_per_second": 16948.344385163455,
+          "write_bytes_per_second": 6156.582310128088,
+          "cpu_percent_machine": 1.317841858502439,
+          "cpu_percent_one_core": 42.17093947207805
+        },
+        {
+          "elapsed_seconds": 1.0002234000003227,
+          "read_bytes_per_second": 256571639.89556453,
+          "read_operations_per_second": 62678.9975119356,
+          "write_bytes_per_second": 335.9249543650864,
+          "cpu_percent_machine": 3.1243020309252834,
+          "cpu_percent_one_core": 99.97766498960907
+        },
+        {
+          "elapsed_seconds": 1.0006470999996964,
+          "read_bytes_per_second": 188305291.64583316,
+          "read_operations_per_second": 46155.13301344102,
+          "write_bytes_per_second": 7106.4014476254,
+          "cpu_percent_machine": 3.2693687664722084,
+          "cpu_percent_one_core": 104.61980052711067
+        },
+        {
+          "elapsed_seconds": 1.000617699999566,
+          "read_bytes_per_second": 201248512.79373467,
+          "read_operations_per_second": 32862.70070978583,
+          "write_bytes_per_second": 156462.3532044935,
+          "cpu_percent_machine": 1.805525351990859,
+          "cpu_percent_one_core": 57.776811263707486
+        },
+        {
+          "elapsed_seconds": 1.0003161000004184,
+          "read_bytes_per_second": 273536643.0670121,
+          "read_operations_per_second": 66822.87728846115,
+          "write_bytes_per_second": 223.9292159747367,
+          "cpu_percent_machine": 3.2216378902615403,
+          "cpu_percent_one_core": 103.09241248836929
+        },
+        {
+          "elapsed_seconds": 1.000790500000221,
+          "read_bytes_per_second": 170478110.05396464,
+          "read_operations_per_second": 41858.91053121582,
+          "write_bytes_per_second": 157274.67436987584,
+          "cpu_percent_machine": 2.1955300584882798,
+          "cpu_percent_one_core": 70.25696187162495
+        },
+        {
+          "elapsed_seconds": 1.0006180000000313,
+          "read_bytes_per_second": 159149293.73646587,
+          "read_operations_per_second": 22513.0869122875,
+          "write_bytes_per_second": 6155.196088816919,
+          "cpu_percent_machine": 1.0247573249731345,
+          "cpu_percent_one_core": 32.792234399140305
+        },
+        {
+          "elapsed_seconds": 1.0005458999985422,
+          "read_bytes_per_second": 281407535.6267116,
+          "read_operations_per_second": 68744.47239262109,
+          "write_bytes_per_second": 223.87778511743076,
+          "cpu_percent_machine": 2.9768905404583035,
+          "cpu_percent_one_core": 95.26049729466571
+        },
+        {
+          "elapsed_seconds": 1.000634900001387,
+          "read_bytes_per_second": 172575656.7153121,
+          "read_operations_per_second": 42369.09985844111,
+          "write_bytes_per_second": 157187.2018453304,
+          "cpu_percent_machine": 2.7326400468304772,
+          "cpu_percent_one_core": 87.44448149857527
+        },
+        {
+          "elapsed_seconds": 1.0002336999987165,
+          "read_bytes_per_second": 141656103.96868435,
+          "read_operations_per_second": 18248.735270590685,
+          "write_bytes_per_second": 6381.508641438687,
+          "cpu_percent_machine": 1.2692346298686288,
+          "cpu_percent_one_core": 40.61550815579612
+        },
+        {
+          "elapsed_seconds": 1.0005356000001484,
+          "read_bytes_per_second": 266754537.2697987,
+          "read_operations_per_second": 65164.09810904312,
+          "write_bytes_per_second": 223.8800898238571,
+          "cpu_percent_machine": 2.92811919935639,
+          "cpu_percent_one_core": 93.69981437940449
+        },
+        {
+          "elapsed_seconds": 1.0003417000007175,
+          "read_bytes_per_second": 204964892.496087,
+          "read_operations_per_second": 50277.8200688464,
+          "write_bytes_per_second": 157233.2733903697,
+          "cpu_percent_machine": 2.83106387547172,
+          "cpu_percent_one_core": 90.59404401509504
+        },
+        {
+          "elapsed_seconds": 1.0006787000002078,
+          "read_bytes_per_second": 158856776.90548125,
+          "read_operations_per_second": 22446.765380331704,
+          "write_bytes_per_second": 6266.746758973382,
+          "cpu_percent_machine": 1.1710801878762451,
+          "cpu_percent_one_core": 37.474566012039844
+        },
+        {
+          "elapsed_seconds": 1.0006689000001643,
+          "read_bytes_per_second": 252474450.83979177,
+          "read_operations_per_second": 61677.743757190685,
+          "write_bytes_per_second": 223.85026655666348,
+          "cpu_percent_machine": 2.8789336562768435,
+          "cpu_percent_one_core": 92.12587700085899
+        },
+        {
+          "elapsed_seconds": 1.0004842999987886,
+          "read_bytes_per_second": 203848846.00412714,
+          "read_operations_per_second": 50006.78171567567,
+          "write_bytes_per_second": 137260.52472804047,
+          "cpu_percent_machine": 3.1722917840928067,
+          "cpu_percent_one_core": 101.51333709096981
+        },
+        {
+          "elapsed_seconds": 1.0003646000004665,
+          "read_bytes_per_second": 159090068.7608556,
+          "read_operations_per_second": 22511.792200553176,
+          "write_bytes_per_second": 26557.317202135713,
+          "cpu_percent_machine": 1.1714478900987237,
+          "cpu_percent_one_core": 37.48633248315916
+        },
+        {
+          "elapsed_seconds": 1.0007181000000855,
+          "read_bytes_per_second": 262503068.54645434,
+          "read_operations_per_second": 64163.923886251796,
+          "write_bytes_per_second": 335.75889153995644,
+          "cpu_percent_machine": 3.1227575478046545,
+          "cpu_percent_one_core": 99.92824152974895
+        },
+        {
+          "elapsed_seconds": 1.0003930000002583,
+          "read_bytes_per_second": 151656598.9565709,
+          "read_operations_per_second": 37150.399892832516,
+          "write_bytes_per_second": 6996.250473562083,
+          "cpu_percent_machine": 2.879727642035936,
+          "cpu_percent_one_core": 92.15128454514995
+        },
+        {
+          "elapsed_seconds": 1.0005646999998135,
+          "read_bytes_per_second": 199891106.49220115,
+          "read_operations_per_second": 32537.6260026024,
+          "write_bytes_per_second": 156358.70423974498,
+          "cpu_percent_machine": 1.8544215581464605,
+          "cpu_percent_one_core": 59.341489860686735
+        },
+        {
+          "elapsed_seconds": 0.9862283000002208,
+          "read_bytes_per_second": 272173548.4572283,
+          "read_operations_per_second": 66489.67586915253,
+          "write_bytes_per_second": 227.12793782124265,
+          "cpu_percent_machine": 3.1686375254079615,
+          "cpu_percent_one_core": 101.39640081305477
+        }
+      ]
+    },
+    "after_agent_visible": {
+      "duration_seconds": 30.000648599998385,
+      "logical_processors": 32,
+      "sample_count": 30,
+      "average": {
+        "read_bytes_per_second": 9324770.031805748,
+        "read_operations_per_second": 2480.2130444607787,
+        "write_bytes_per_second": 68107.86084138561,
+        "cpu_percent_machine": 0.24413534679381546
+      },
+      "median": {
+        "read_bytes_per_second": 1883751.8517768169,
+        "read_operations_per_second": 592.6629754003245,
+        "write_bytes_per_second": 38066.74100471265,
+        "cpu_percent_machine": 0.19522041471563115,
+        "cpu_percent_one_core": 6.247053270900197
+      },
+      "p95": {
+        "read_bytes_per_second": 25144454.88072527,
+        "read_operations_per_second": 6588.400875861409,
+        "write_bytes_per_second": 139535.6646615549,
+        "cpu_percent_machine": 0.6343921583359674,
+        "cpu_percent_one_core": 20.300549066750957
+      },
+      "samples": [
+        {
+          "elapsed_seconds": 1.0005569999993895,
+          "read_bytes_per_second": 1254797.0780283043,
+          "read_operations_per_second": 516.7121913097559,
+          "write_bytes_per_second": 38125.7639495034,
+          "cpu_percent_machine": 0.048800942874848506,
+          "cpu_percent_one_core": 1.5616301719951522
+        },
+        {
+          "elapsed_seconds": 1.0003944999989471,
+          "read_bytes_per_second": 26173839.42037622,
+          "read_operations_per_second": 6588.400875861409,
+          "write_bytes_per_second": 133757.23277181236,
+          "cpu_percent_machine": 0.29285321940525294,
+          "cpu_percent_one_core": 9.371303020968094
+        },
+        {
+          "elapsed_seconds": 1.0004408999993757,
+          "read_bytes_per_second": 1888355.4240946956,
+          "read_operations_per_second": 609.7311695277359,
+          "write_bytes_per_second": 30708.46063972312,
+          "cpu_percent_machine": 0.1952264246694851,
+          "cpu_percent_one_core": 6.247245589423523
+        },
+        {
+          "elapsed_seconds": 1.0007178000014392,
+          "read_bytes_per_second": 1192311.159048319,
+          "read_operations_per_second": 490.6478129991231,
+          "write_bytes_per_second": 38007.71805992189,
+          "cpu_percent_machine": 0.14637930393542448,
+          "cpu_percent_one_core": 4.684137725933583
+        },
+        {
+          "elapsed_seconds": 1.0004516999979387,
+          "read_bytes_per_second": 24664211.175862703,
+          "read_operations_per_second": 6177.209754366686,
+          "write_bytes_per_second": 132463.16638801558,
+          "cpu_percent_machine": 0.34164255505858426,
+          "cpu_percent_one_core": 10.932561761874696
+        },
+        {
+          "elapsed_seconds": 1.0007409999998345,
+          "read_bytes_per_second": 1870055.2890311375,
+          "read_operations_per_second": 532.6053394435605,
+          "write_bytes_per_second": 28353.989693641706,
+          "cpu_percent_machine": 0.19516788060050733,
+          "cpu_percent_one_core": 6.245372179216234
+        },
+        {
+          "elapsed_seconds": 1.0007040000018605,
+          "read_bytes_per_second": 1267591.6155003293,
+          "read_operations_per_second": 575.594781272913,
+          "write_bytes_per_second": 39879.92453305453,
+          "cpu_percent_machine": 0.34155641928019126,
+          "cpu_percent_one_core": 10.92980541696612
+        },
+        {
+          "elapsed_seconds": 1.0001921000002767,
+          "read_bytes_per_second": 24992007.035441577,
+          "read_operations_per_second": 6378.774637390392,
+          "write_bytes_per_second": 136242.827752751,
+          "cpu_percent_machine": 0.4393687222683307,
+          "cpu_percent_one_core": 14.059799112586582
+        },
+        {
+          "elapsed_seconds": 1.0002574999998615,
+          "read_bytes_per_second": 1909069.4146259984,
+          "read_operations_per_second": 655.8311234857932,
+          "write_bytes_per_second": 31776.817469506004,
+          "cpu_percent_machine": 0.0976311099891913,
+          "cpu_percent_one_core": 3.124195519654122
+        },
+        {
+          "elapsed_seconds": 1.0008244999989984,
+          "read_bytes_per_second": 1231235.8460461681,
+          "read_operations_per_second": 673.4447448085799,
+          "write_bytes_per_second": 43282.31373237101,
+          "cpu_percent_machine": 0.19515159750805008,
+          "cpu_percent_one_core": 6.244851120257603
+        },
+        {
+          "elapsed_seconds": 1.0005887000006624,
+          "read_bytes_per_second": 24919706.768608816,
+          "read_operations_per_second": 6685.064502522937,
+          "write_bytes_per_second": 145827.15155578253,
+          "cpu_percent_machine": 0.6343921583359674,
+          "cpu_percent_one_core": 20.300549066750957
+        },
+        {
+          "elapsed_seconds": 1.0004479000017454,
+          "read_bytes_per_second": 1879638.1100872112,
+          "read_operations_per_second": 551.7528698886139,
+          "write_bytes_per_second": 29059.984033100853,
+          "cpu_percent_machine": 0.2440313233698367,
+          "cpu_percent_one_core": 7.809002347834775
+        },
+        {
+          "elapsed_seconds": 1.0005024999991292,
+          "read_bytes_per_second": 1228822.516686435,
+          "read_operations_per_second": 394.8016121902182,
+          "write_bytes_per_second": 34607.609676167864,
+          "cpu_percent_machine": 0.1952144047617772,
+          "cpu_percent_one_core": 6.246860952376871
+        },
+        {
+          "elapsed_seconds": 1.0002534999985073,
+          "read_bytes_per_second": 25144454.88072527,
+          "read_operations_per_second": 6339.392963893116,
+          "write_bytes_per_second": 133776.08776195202,
+          "cpu_percent_machine": 0.7322362531109293,
+          "cpu_percent_one_core": 23.43156009954974
+        },
+        {
+          "elapsed_seconds": 1.000707600000169,
+          "read_bytes_per_second": 1870964.105798421,
+          "read_operations_per_second": 549.6110951889515,
+          "write_bytes_per_second": 29052.442491687976,
+          "cpu_percent_machine": 0.04879359864958731,
+          "cpu_percent_one_core": 1.5613951567867939
+        },
+        {
+          "elapsed_seconds": 1.000539700002264,
+          "read_bytes_per_second": 1166257.5707864063,
+          "read_operations_per_second": 366.80203693983316,
+          "write_bytes_per_second": 34382.443795005995,
+          "cpu_percent_machine": 0.14640536002686205,
+          "cpu_percent_one_core": 4.684971520859586
+        },
+        {
+          "elapsed_seconds": 1.000582899996516,
+          "read_bytes_per_second": 24856472.1624631,
+          "read_operations_per_second": 6457.236077113147,
+          "write_bytes_per_second": 139535.6646615549,
+          "cpu_percent_machine": 0.3903974373351375,
+          "cpu_percent_one_core": 12.4927179947244
+        },
+        {
+          "elapsed_seconds": 1.0005772000004072,
+          "read_bytes_per_second": 1944953.3729123631,
+          "read_operations_per_second": 950.4513994518494,
+          "write_bytes_per_second": 40628.54920138442,
+          "cpu_percent_machine": 0.439199618979746,
+          "cpu_percent_one_core": 14.054387807351873
+        },
+        {
+          "elapsed_seconds": 1.0006124000028649,
+          "read_bytes_per_second": 1319867.713008772,
+          "read_operations_per_second": 823.4956912363276,
+          "write_bytes_per_second": 46923.26419287385,
+          "cpu_percent_machine": 0.09759648191419615,
+          "cpu_percent_one_core": 3.1230874212542767
+        },
+        {
+          "elapsed_seconds": 1.000231599999097,
+          "read_bytes_per_second": 24511236.197718743,
+          "read_operations_per_second": 6244.553761354509,
+          "write_bytes_per_second": 135651.58309347805,
+          "cpu_percent_machine": 0.29290091414854774,
+          "cpu_percent_one_core": 9.372829252753528
+        },
+        {
+          "elapsed_seconds": 1.000370899997506,
+          "read_bytes_per_second": 1846063.295128441,
+          "read_operations_per_second": 483.82055095885596,
+          "write_bytes_per_second": 27189.91526049769,
+          "cpu_percent_machine": 0.04881002136319812,
+          "cpu_percent_one_core": 1.5619206836223398
+        },
+        {
+          "elapsed_seconds": 1.0003148000032525,
+          "read_bytes_per_second": 1192567.5797220247,
+          "read_operations_per_second": 488.8461112425909,
+          "write_bytes_per_second": 37911.06559642694,
+          "cpu_percent_machine": 0.14643827623016648,
+          "cpu_percent_one_core": 4.686024839365327
+        },
+        {
+          "elapsed_seconds": 1.0004188999992039,
+          "read_bytes_per_second": 24831687.00633282,
+          "read_operations_per_second": 6314.354916730409,
+          "write_bytes_per_second": 135290.32688217677,
+          "cpu_percent_machine": 0.2928460767786706,
+          "cpu_percent_one_core": 9.371074456917459
+        },
+        {
+          "elapsed_seconds": 1.0003348999998707,
+          "read_bytes_per_second": 1862772.157604659,
+          "read_operations_per_second": 491.83528436333035,
+          "write_bytes_per_second": 27302.856273437556,
+          "cpu_percent_machine": 0.04881177793557569,
+          "cpu_percent_one_core": 1.561976893938422
+        },
+        {
+          "elapsed_seconds": 1.000423800000135,
+          "read_bytes_per_second": 1241941.6651221535,
+          "read_operations_per_second": 455.80682906578033,
+          "write_bytes_per_second": 36370.58614558659,
+          "cpu_percent_machine": 0.3416520828472432,
+          "cpu_percent_one_core": 10.932866651111782
+        },
+        {
+          "elapsed_seconds": 1.000380599998607,
+          "read_bytes_per_second": 24125322.902137052,
+          "read_operations_per_second": 6034.703191973541,
+          "write_bytes_per_second": 132110.71866066178,
+          "cpu_percent_machine": 0.341666836602465,
+          "cpu_percent_one_core": 10.93333877127888
+        },
+        {
+          "elapsed_seconds": 1.000308499998937,
+          "read_bytes_per_second": 1887865.5934664225,
+          "read_operations_per_second": 551.8297605194664,
+          "write_bytes_per_second": 28952.06828696425,
+          "cpu_percent_machine": 0.09762613233827742,
+          "cpu_percent_one_core": 3.1240362348248776
+        },
+        {
+          "elapsed_seconds": 1.0006280000015977,
+          "read_bytes_per_second": 1179174.4784256648,
+          "read_operations_per_second": 427.73138468973144,
+          "write_bytes_per_second": 36139.30451670577,
+          "cpu_percent_machine": 0.14639244054710254,
+          "cpu_percent_one_core": 4.684558097507281
+        },
+        {
+          "elapsed_seconds": 1.0005229999987932,
+          "read_bytes_per_second": 24313628.972076945,
+          "read_operations_per_second": 6074.822867647551,
+          "write_bytes_per_second": 131756.09156427087,
+          "cpu_percent_machine": 0.29281560743766344,
+          "cpu_percent_one_core": 9.37009943800523
+        },
+        {
+          "elapsed_seconds": 0.9866202000011981,
+          "read_bytes_per_second": 1892776.977399948,
+          "read_operations_per_second": 497.6585721632334,
+          "write_bytes_per_second": 27682.384771735702,
+          "cpu_percent_machine": 0.049490295252358214,
+          "cpu_percent_one_core": 1.5836894480754629
+        }
+      ]
+    },
+    "after_home_visible": {
+      "duration_seconds": 30.000479199999972,
+      "logical_processors": 32,
+      "sample_count": 30,
+      "average": {
+        "read_bytes_per_second": 8525515.45243318,
+        "read_operations_per_second": 2247.2641037013855,
+        "write_bytes_per_second": 49226.41369008537,
+        "cpu_percent_machine": 0.16601297321944125
+      },
+      "median": {
+        "read_bytes_per_second": 161881.54961802144,
+        "read_operations_per_second": 290.32356034843826,
+        "write_bytes_per_second": 8142.967805471544,
+        "cpu_percent_machine": 0.09761356360206666,
+        "cpu_percent_one_core": 3.123634035266133
+      },
+      "p95": {
+        "read_bytes_per_second": 25673053.935906433,
+        "read_operations_per_second": 6499.101400787001,
+        "write_bytes_per_second": 137718.57751467748,
+        "cpu_percent_machine": 0.43914208066344884,
+        "cpu_percent_one_core": 14.052546581230363
+      },
+      "samples": [
+        {
+          "elapsed_seconds": 1.0004439999975148,
+          "read_bytes_per_second": 161898.1172363494,
+          "read_operations_per_second": 64.97115280831457,
+          "write_bytes_per_second": 5885.386888236249,
+          "cpu_percent_machine": 0.04880645493413054,
+          "cpu_percent_one_core": 1.5618065578921774
+        },
+        {
+          "elapsed_seconds": 1.0003974999999627,
+          "read_bytes_per_second": 75550.96849002803,
+          "read_operations_per_second": 88.96463655697191,
+          "write_bytes_per_second": 1984.2112760178568,
+          "cpu_percent_machine": 0.04880872353239769,
+          "cpu_percent_one_core": 1.561879153036726
+        },
+        {
+          "elapsed_seconds": 1.0002752000000328,
+          "read_bytes_per_second": 25358823.251840264,
+          "read_operations_per_second": 6350.252410536412,
+          "write_bytes_per_second": 132460.54685750048,
+          "cpu_percent_machine": 0.3905175295758479,
+          "cpu_percent_one_core": 12.496560946427133
+        },
+        {
+          "elapsed_seconds": 1.000111500001367,
+          "read_bytes_per_second": 161727.96733142147,
+          "read_operations_per_second": 62.99297628305833,
+          "write_bytes_per_second": 5775.356047792777,
+          "cpu_percent_machine": 0.14646804381291464,
+          "cpu_percent_one_core": 4.686977402013269
+        },
+        {
+          "elapsed_seconds": 1.0005616000016744,
+          "read_bytes_per_second": 88559.26511656225,
+          "read_operations_per_second": 149.9158072823792,
+          "write_bytes_per_second": 3743.8974271986167,
+          "cpu_percent_machine": 0.0,
+          "cpu_percent_one_core": 0.0
+        },
+        {
+          "elapsed_seconds": 1.0003795999982685,
+          "read_bytes_per_second": 25385540.648813665,
+          "read_operations_per_second": 6334.595387601835,
+          "write_bytes_per_second": 131663.02071756357,
+          "cpu_percent_machine": 0.2440479843855498,
+          "cpu_percent_one_core": 7.809535500337594
+        },
+        {
+          "elapsed_seconds": 1.000648799999908,
+          "read_bytes_per_second": 161864.98199969347,
+          "read_operations_per_second": 64.95785534345913,
+          "write_bytes_per_second": 5884.182342496729,
+          "cpu_percent_machine": 0.04879646585295908,
+          "cpu_percent_one_core": 1.5614869072946906
+        },
+        {
+          "elapsed_seconds": 1.0005367000012484,
+          "read_bytes_per_second": 88561.46905944524,
+          "read_operations_per_second": 149.91953818366966,
+          "write_bytes_per_second": 3743.990600240177,
+          "cpu_percent_machine": 0.0,
+          "cpu_percent_one_core": 0.0
+        },
+        {
+          "elapsed_seconds": 1.0006666000008408,
+          "read_bytes_per_second": 25373232.203391884,
+          "read_operations_per_second": 6351.7659128371615,
+          "write_bytes_per_second": 132296.81094571235,
+          "cpu_percent_machine": 0.29277358712657525,
+          "cpu_percent_one_core": 9.368754788050408
+        },
+        {
+          "elapsed_seconds": 1.0004489999992074,
+          "read_bytes_per_second": 161673.40863964893,
+          "read_operations_per_second": 62.97172569521276,
+          "write_bytes_per_second": 5773.407739929347,
+          "cpu_percent_machine": 0.09761242202258921,
+          "cpu_percent_one_core": 3.123597504722855
+        },
+        {
+          "elapsed_seconds": 1.0005373999993026,
+          "read_bytes_per_second": 75540.40458662783,
+          "read_operations_per_second": 88.95219708934623,
+          "write_bytes_per_second": 1983.933833959014,
+          "cpu_percent_machine": 0.0488018988595869,
+          "cpu_percent_one_core": 1.5616607635067807
+        },
+        {
+          "elapsed_seconds": 1.0005208000002312,
+          "read_bytes_per_second": 25504221.401488207,
+          "read_operations_per_second": 6648.537441698826,
+          "write_bytes_per_second": 140394.88234524213,
+          "cpu_percent_machine": 0.24401354274688097,
+          "cpu_percent_one_core": 7.808433367900191
+        },
+        {
+          "elapsed_seconds": 1.0003856000002997,
+          "read_bytes_per_second": 266248.3346420822,
+          "read_operations_per_second": 556.78530358677,
+          "write_bytes_per_second": 20018.28095085935,
+          "cpu_percent_machine": 0.2928558247938717,
+          "cpu_percent_one_core": 9.371386393403894
+        },
+        {
+          "elapsed_seconds": 1.0004255999992893,
+          "read_bytes_per_second": 88571.30405305797,
+          "read_operations_per_second": 149.93618715885177,
+          "write_bytes_per_second": 3744.406380647058,
+          "cpu_percent_machine": 0.09761470518154412,
+          "cpu_percent_one_core": 3.123670565809412
+        },
+        {
+          "elapsed_seconds": 1.0009754999991856,
+          "read_bytes_per_second": 25673053.935906433,
+          "read_operations_per_second": 6425.73169873312,
+          "write_bytes_per_second": 132367.87513791077,
+          "cpu_percent_machine": 0.24390269791837926,
+          "cpu_percent_one_core": 7.804886333388136
+        },
+        {
+          "elapsed_seconds": 1.0005129999990459,
+          "read_bytes_per_second": 213748.3470981426,
+          "read_operations_per_second": 306.8425897517501,
+          "write_bytes_per_second": 12813.426712108914,
+          "cpu_percent_machine": 0.048803089015381676,
+          "cpu_percent_one_core": 1.5616988484922136
+        },
+        {
+          "elapsed_seconds": 1.0006516000030388,
+          "read_bytes_per_second": 127609.84942172903,
+          "read_operations_per_second": 332.78315849291477,
+          "write_bytes_per_second": 9023.120534632215,
+          "cpu_percent_machine": 0.09759265862334447,
+          "cpu_percent_one_core": 3.122965075947023
+        },
+        {
+          "elapsed_seconds": 1.0004703999984486,
+          "read_bytes_per_second": 24764724.67355198,
+          "read_operations_per_second": 6229.069845554315,
+          "write_bytes_per_second": 133246.32093084085,
+          "cpu_percent_machine": 0.2928310022969738,
+          "cpu_percent_one_core": 9.370592073503161
+        },
+        {
+          "elapsed_seconds": 1.000299499999528,
+          "read_bytes_per_second": 229208.35209865464,
+          "read_operations_per_second": 379.8862240760685,
+          "write_bytes_per_second": 14853.551361374279,
+          "cpu_percent_machine": 0.1464405160655075,
+          "cpu_percent_one_core": 4.68609651409624
+        },
+        {
+          "elapsed_seconds": 1.0007139000008465,
+          "read_bytes_per_second": 114623.17051846984,
+          "read_operations_per_second": 273.8045309451265,
+          "write_bytes_per_second": 7262.815076310874,
+          "cpu_percent_machine": 0.0,
+          "cpu_percent_one_core": 0.0
+        },
+        {
+          "elapsed_seconds": 1.0004459999981918,
+          "read_bytes_per_second": 25258436.737260852,
+          "read_operations_per_second": 6499.101400787001,
+          "write_bytes_per_second": 137718.57751467748,
+          "cpu_percent_machine": 0.43925721628233233,
+          "cpu_percent_one_core": 14.056230921034635
+        },
+        {
+          "elapsed_seconds": 1.0006434000024456,
+          "read_bytes_per_second": 161641.99953710253,
+          "read_operations_per_second": 62.95949186278151,
+          "write_bytes_per_second": 5772.286111102,
+          "cpu_percent_machine": 0.09759345836864694,
+          "cpu_percent_one_core": 3.122990667796702
+        },
+        {
+          "elapsed_seconds": 1.0002195999986725,
+          "read_bytes_per_second": 75564.4060565303,
+          "read_operations_per_second": 88.98045989112603,
+          "write_bytes_per_second": 1984.564189706575,
+          "cpu_percent_machine": 0.04881740469799312,
+          "cpu_percent_one_core": 1.56215695033578
+        },
+        {
+          "elapsed_seconds": 1.000708300001861,
+          "read_bytes_per_second": 24810787.51915401,
+          "read_operations_per_second": 6195.611648258008,
+          "write_bytes_per_second": 131731.69444058256,
+          "cpu_percent_machine": 0.43914208066344884,
+          "cpu_percent_one_core": 14.052546581230363
+        },
+        {
+          "elapsed_seconds": 1.000180699997145,
+          "read_bytes_per_second": 161716.77777871708,
+          "read_operations_per_second": 62.98861795691502,
+          "write_bytes_per_second": 5774.956465383193,
+          "cpu_percent_machine": 0.04881930335202367,
+          "cpu_percent_one_core": 1.5622177072647574
+        },
+        {
+          "elapsed_seconds": 1.0008850000012899,
+          "read_bytes_per_second": 88530.65037430455,
+          "read_operations_per_second": 149.86736737967567,
+          "write_bytes_per_second": 3742.687721361767,
+          "cpu_percent_machine": 0.09756990063780968,
+          "cpu_percent_one_core": 3.12223682040991
+        },
+        {
+          "elapsed_seconds": 1.0008072000018728,
+          "read_bytes_per_second": 25292346.018246703,
+          "read_operations_per_second": 6335.885673072829,
+          "write_bytes_per_second": 132502.0443495529,
+          "cpu_percent_machine": 0.341521199087457,
+          "cpu_percent_one_core": 10.928678370798623
+        },
+        {
+          "elapsed_seconds": 1.0004899999985355,
+          "read_bytes_per_second": 161666.78327643132,
+          "read_operations_per_second": 62.96914511898392,
+          "write_bytes_per_second": 5773.171146146843,
+          "cpu_percent_machine": 0.048804210936712486,
+          "cpu_percent_one_core": 1.5617347499747996
+        },
+        {
+          "elapsed_seconds": 1.0004751000014949,
+          "read_bytes_per_second": 166697.80187408044,
+          "read_operations_per_second": 515.7549648154452,
+          "write_bytes_per_second": 14305.203597749325,
+          "cpu_percent_machine": 0.19521975109596248,
+          "cpu_percent_one_core": 6.2470320350707995
+        },
+        {
+          "elapsed_seconds": 0.9856600999992224,
+          "read_bytes_per_second": 25752399.83846361,
+          "read_operations_per_second": 6428.1794505073285,
+          "write_bytes_per_second": 133742.8592271352,
+          "cpu_percent_machine": 0.39630801733813525,
+          "cpu_percent_one_core": 12.681856554820328
+        }
+      ]
+    },
+    "after_tray_hidden": {
+      "duration_seconds": 30.000306699999783,
+      "logical_processors": 32,
+      "sample_count": 30,
+      "average": {
+        "read_bytes_per_second": 93828.54075955231,
+        "read_operations_per_second": 41.99957062438995,
+        "write_bytes_per_second": 3962.626155418633,
+        "cpu_percent_machine": 0.1611311652023889
+      },
+      "median": {
+        "read_bytes_per_second": 93652.1940246691,
+        "read_operations_per_second": 40.97241563330476,
+        "write_bytes_per_second": 5772.362546566346,
+        "cpu_percent_machine": 0.14644339284528365,
+        "cpu_percent_one_core": 4.686188571049077
+      },
+      "p95": {
+        "read_bytes_per_second": 125286.90130594562,
+        "read_operations_per_second": 57.980054861125396,
+        "write_bytes_per_second": 5997.936709771593,
+        "cpu_percent_machine": 0.29280319907080454,
+        "cpu_percent_one_core": 9.369702370265745
+      },
+      "samples": [
+        {
+          "elapsed_seconds": 1.0005166000009922,
+          "read_bytes_per_second": 62744.58614673434,
+          "read_operations_per_second": 29.984510002103164,
+          "write_bytes_per_second": 5773.0176590715955,
+          "cpu_percent_machine": 0.14640874024464434,
+          "cpu_percent_one_core": 4.685079687828619
+        },
+        {
+          "elapsed_seconds": 1.0005519999976968,
+          "read_bytes_per_second": 124589.22674712254,
+          "read_operations_per_second": 51.971311835986235,
+          "write_bytes_per_second": 223.87642021655608,
+          "cpu_percent_machine": 0.04880118674502914,
+          "cpu_percent_one_core": 1.5616379758409324
+        },
+        {
+          "elapsed_seconds": 1.0005345999998099,
+          "read_bytes_per_second": 124815.27375467448,
+          "read_operations_per_second": 53.9711470248108,
+          "write_bytes_per_second": 5772.913800283466,
+          "cpu_percent_machine": 0.19520814172746961,
+          "cpu_percent_one_core": 6.246660535279028
+        },
+        {
+          "elapsed_seconds": 1.0002658000012161,
+          "read_bytes_per_second": 62760.31830731759,
+          "read_operations_per_second": 29.992028118889525,
+          "write_bytes_per_second": 5774.465147156863,
+          "cpu_percent_machine": 0.14644544979926524,
+          "cpu_percent_one_core": 4.686254393576488
+        },
+        {
+          "elapsed_seconds": 1.0005702000016754,
+          "read_bytes_per_second": 62517.352605439635,
+          "read_operations_per_second": 27.984043498350356,
+          "write_bytes_per_second": 223.87234798680285,
+          "cpu_percent_machine": 0.09760059813877775,
+          "cpu_percent_one_core": 3.123219140440888
+        },
+        {
+          "elapsed_seconds": 1.0003886999984388,
+          "read_bytes_per_second": 125281.3031576582,
+          "read_operations_per_second": 57.97746415977161,
+          "write_bytes_per_second": 5997.66870618327,
+          "cpu_percent_machine": 0.19523661152940333,
+          "cpu_percent_one_core": 6.247571568940907
+        },
+        {
+          "elapsed_seconds": 1.000659600002109,
+          "read_bytes_per_second": 62735.61958518929,
+          "read_operations_per_second": 29.980225043498077,
+          "write_bytes_per_second": 5772.1926617081635,
+          "cpu_percent_machine": 0.14638781759520547,
+          "cpu_percent_one_core": 4.684410163046575
+        },
+        {
+          "elapsed_seconds": 1.000958199998422,
+          "read_bytes_per_second": 124538.66704942976,
+          "read_operations_per_second": 51.9502212980342,
+          "write_bytes_per_second": 223.785568668455,
+          "cpu_percent_machine": 0.09756276535838755,
+          "cpu_percent_one_core": 3.1220084914684016
+        },
+        {
+          "elapsed_seconds": 1.0002939000005426,
+          "read_bytes_per_second": 124845.30796392166,
+          "read_operations_per_second": 53.9841340629696,
+          "write_bytes_per_second": 5774.302932365044,
+          "cpu_percent_machine": 0.14644133589130207,
+          "cpu_percent_one_core": 4.686122748521666
+        },
+        {
+          "elapsed_seconds": 1.0001797000004444,
+          "read_bytes_per_second": 62765.72099990842,
+          "read_operations_per_second": 29.99460996857532,
+          "write_bytes_per_second": 5774.962239283034,
+          "cpu_percent_machine": 0.19527740864957888,
+          "cpu_percent_one_core": 6.248877076786524
+        },
+        {
+          "elapsed_seconds": 1.0008247000005213,
+          "read_bytes_per_second": 62501.45504998769,
+          "read_operations_per_second": 27.9769274279356,
+          "write_bytes_per_second": 223.8154194234848,
+          "cpu_percent_machine": 0.048787889627398856,
+          "cpu_percent_one_core": 1.5612124680767634
+        },
+        {
+          "elapsed_seconds": 1.0007359999981418,
+          "read_bytes_per_second": 125237.82496106139,
+          "read_operations_per_second": 57.9573433953687,
+          "write_bytes_per_second": 5995.587247796762,
+          "cpu_percent_machine": 0.29275328358382635,
+          "cpu_percent_one_core": 9.368105074682443
+        },
+        {
+          "elapsed_seconds": 1.000541699999303,
+          "read_bytes_per_second": 62743.01211038353,
+          "read_operations_per_second": 29.98375779842149,
+          "write_bytes_per_second": 5772.8728347894175,
+          "cpu_percent_machine": 0.14640506737510495,
+          "cpu_percent_one_core": 4.684962156003358
+        },
+        {
+          "elapsed_seconds": 1.000328599999193,
+          "read_bytes_per_second": 124617.05083719545,
+          "read_operations_per_second": 51.982918413051415,
+          "write_bytes_per_second": 223.92641777929842,
+          "cpu_percent_machine": 0.09762417069758755,
+          "cpu_percent_one_core": 3.1239734623228017
+        },
+        {
+          "elapsed_seconds": 1.0004307000017434,
+          "read_bytes_per_second": 124828.23647833116,
+          "read_operations_per_second": 53.976752212727874,
+          "write_bytes_per_second": 5773.513347791041,
+          "cpu_percent_machine": 0.24403551890158365,
+          "cpu_percent_one_core": 7.809136604850677
+        },
+        {
+          "elapsed_seconds": 1.0007178999985626,
+          "read_bytes_per_second": 62731.964722615805,
+          "read_operations_per_second": 29.978478450363575,
+          "write_bytes_per_second": 5771.85638431,
+          "cpu_percent_machine": 0.24396548218069314,
+          "cpu_percent_one_core": 7.80689542978218
+        },
+        {
+          "elapsed_seconds": 1.0008668000009493,
+          "read_bytes_per_second": 62498.82601754866,
+          "read_operations_per_second": 27.9757506193366,
+          "write_bytes_per_second": 223.8060049546928,
+          "cpu_percent_machine": 0.09757167487212821,
+          "cpu_percent_one_core": 3.122293595908103
+        },
+        {
+          "elapsed_seconds": 1.000344000000041,
+          "read_bytes_per_second": 125286.90130594562,
+          "read_operations_per_second": 57.980054861125396,
+          "write_bytes_per_second": 5997.936709771593,
+          "cpu_percent_machine": 0.24405666950568006,
+          "cpu_percent_one_core": 7.809813424181762
+        },
+        {
+          "elapsed_seconds": 1.0002657000004547,
+          "read_bytes_per_second": 62760.3245817301,
+          "read_operations_per_second": 29.992031117318493,
+          "write_bytes_per_second": 5774.465724454387,
+          "cpu_percent_machine": 0.1464454644400317,
+          "cpu_percent_one_core": 4.6862548620810145
+        },
+        {
+          "elapsed_seconds": 1.00027240000054,
+          "read_bytes_per_second": 124624.05240805674,
+          "read_operations_per_second": 51.98583905741268,
+          "write_bytes_per_second": 223.93899901654694,
+          "cpu_percent_machine": 0.04881482784086978,
+          "cpu_percent_one_core": 1.562074490907833
+        },
+        {
+          "elapsed_seconds": 1.0006420999998227,
+          "read_bytes_per_second": 124801.86472268369,
+          "read_operations_per_second": 53.9653488495133,
+          "write_bytes_per_second": 5772.293610273867,
+          "cpu_percent_machine": 0.29278075547696014,
+          "cpu_percent_one_core": 9.368984175262725
+        },
+        {
+          "elapsed_seconds": 1.0008301999987452,
+          "read_bytes_per_second": 62724.92576670719,
+          "read_operations_per_second": 29.97511465984701,
+          "write_bytes_per_second": 5771.20874250921,
+          "cpu_percent_machine": 0.14636286455003422,
+          "cpu_percent_one_core": 4.683611665601095
+        },
+        {
+          "elapsed_seconds": 1.0004172000008111,
+          "read_bytes_per_second": 62526.9137715238,
+          "read_operations_per_second": 27.988323271508424,
+          "write_bytes_per_second": 223.9065861720674,
+          "cpu_percent_machine": 0.0,
+          "cpu_percent_one_core": 0.0
+        },
+        {
+          "elapsed_seconds": 1.0005654000015056,
+          "read_bytes_per_second": 125259.17846030995,
+          "read_operations_per_second": 57.96722533071074,
+          "write_bytes_per_second": 5996.609516970077,
+          "cpu_percent_machine": 0.29280319907080454,
+          "cpu_percent_one_core": 9.369702370265745
+        },
+        {
+          "elapsed_seconds": 1.0004214999971737,
+          "read_bytes_per_second": 62750.5506430813,
+          "read_operations_per_second": 29.987360327706625,
+          "write_bytes_per_second": 5773.566441761116,
+          "cpu_percent_machine": 0.19523021046684003,
+          "cpu_percent_one_core": 6.247366734938881
+        },
+        {
+          "elapsed_seconds": 1.0004308999996283,
+          "read_bytes_per_second": 124604.3080037275,
+          "read_operations_per_second": 51.977602850950845,
+          "write_bytes_per_second": 223.90351997332672,
+          "cpu_percent_machine": 0.09761418804640708,
+          "cpu_percent_one_core": 3.1236540174850265
+        },
+        {
+          "elapsed_seconds": 1.0006952000003366,
+          "read_bytes_per_second": 124795.24234747802,
+          "read_operations_per_second": 53.96248528021503,
+          "write_bytes_per_second": 5771.987314417074,
+          "cpu_percent_machine": 0.19517681307948145,
+          "cpu_percent_one_core": 6.2456580185434065
+        },
+        {
+          "elapsed_seconds": 1.0006181999997352,
+          "read_bytes_per_second": 62738.21523535811,
+          "read_operations_per_second": 29.981465458061766,
+          "write_bytes_per_second": 5772.431482858825,
+          "cpu_percent_machine": 0.24398979051157035,
+          "cpu_percent_one_core": 7.807673296370251
+        },
+        {
+          "elapsed_seconds": 1.0006341000007524,
+          "read_bytes_per_second": 62513.36027820056,
+          "read_operations_per_second": 27.982256451163263,
+          "write_bytes_per_second": 223.8580516093061,
+          "cpu_percent_machine": 0.048797182706409155,
+          "cpu_percent_one_core": 1.561509846605093
+        },
+        {
+          "elapsed_seconds": 0.9848041000004741,
+          "read_bytes_per_second": 127263.88933589905,
+          "read_operations_per_second": 58.89496195230308,
+          "write_bytes_per_second": 6092.582270927905,
+          "cpu_percent_machine": 0.2974893686976516,
+          "cpu_percent_one_core": 9.51965979832485
+        }
+      ]
+    }
+  },
+  "measurement_context": "Windows local verification snapshot on 2026-12-05; anonymized process identity and absolute timestamps; not a cross-platform release artifact benchmark"
+}
