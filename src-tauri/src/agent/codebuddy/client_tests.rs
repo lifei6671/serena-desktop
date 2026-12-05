@@ -699,6 +699,62 @@ async fn initialize_and_request_timeout_close_all_pending() {
     client.shutdown().await;
 }
 
+/// 停止分支持有 watch Ref 时，并发重复 fail 不能让 request/cancel 重入读锁或覆盖首错。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pending_request_and_cancel_finish_during_repeated_failure() {
+    use tokio::io::AsyncReadExt;
+
+    for cancel in [false, true] {
+        for _ in 0..32 {
+            let (outgoing, mut unread) = tokio::io::duplex(1);
+            let (_held, incoming) = tokio::io::duplex(1);
+            let client = ManagedClient::connect(
+                outgoing.compat_write(),
+                incoming.compat(),
+                Limits::default(),
+            )
+            .await
+            .unwrap();
+            let requests = client.requests.clone();
+            let pending = tokio::spawn(async move {
+                if cancel {
+                    requests.cancel_session("s".into()).await.map(|_| ())
+                } else {
+                    requests
+                        .request(UntypedMessage::new("fixture/query", json!({})).unwrap())
+                        .await
+                        .map(|_| ())
+                }
+            });
+            // 真实 wire 已开始但单字节管道无法 flush；两个公开入口都停在 pending 阶段。
+            tokio::time::timeout(Duration::from_secs(2), unread.read_exact(&mut [0; 1]))
+                .await
+                .unwrap()
+                .unwrap();
+            let shared = client.requests.shared.clone();
+            let writer = std::thread::spawn(move || {
+                assert_eq!(shared.fail(Failure::Eof), Failure::Eof);
+                for _ in 0..128 {
+                    assert_eq!(shared.fail(Failure::Closed), Failure::Eof);
+                    std::thread::yield_now();
+                }
+            });
+            assert_eq!(
+                tokio::time::timeout(Duration::from_secs(2), pending)
+                    .await
+                    .unwrap()
+                    .unwrap(),
+                Err(Failure::Eof)
+            );
+            writer.join().unwrap();
+            assert!(client.requests.cancel.lock().unwrap().permit.is_none());
+            tokio::time::timeout(Duration::from_secs(2), client.shutdown())
+                .await
+                .unwrap();
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 /// 普通非 Prompt request 仍在短 request timeout 到期时失败。
 async fn non_prompt_request_uses_request_timeout() {

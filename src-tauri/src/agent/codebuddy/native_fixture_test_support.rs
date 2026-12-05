@@ -114,11 +114,17 @@ pub(super) fn build_native_peer(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    let output = command.output().unwrap();
+    // 编译后代可能仍持有继承句柄；写入文件，只等待 rustc 退出，不再等待输出 pipe 的 EOF。
+    let stderr = directory.join("native-peer.stderr");
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::fs::File::create(directory.join("native-peer.stdout")).unwrap())
+        .stderr(std::fs::File::create(&stderr).unwrap());
+    let status = command.status().unwrap();
     assert!(
-        output.status.success(),
+        status.success(),
         "{}",
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&std::fs::read(stderr).unwrap())
     );
     binary
 }
@@ -178,5 +184,18 @@ mod tests {
         );
         assert!(binary.is_file());
         assert!(directory.join("native-peer.rsp").is_file());
+    }
+
+    /// 改用文件收集输出后，编译失败仍须包含 rustc 的实际错误路径，不能只报告退出码。
+    #[test]
+    #[should_panic(expected = "missing_native_fixture.rs")]
+    fn failed_compile_preserves_stderr_diagnostic() {
+        let directory = tempfile::tempdir().unwrap();
+        build_native_peer(
+            directory.path(),
+            "missing_native_fixture",
+            &[],
+            "missing-peer.exe",
+        );
     }
 }

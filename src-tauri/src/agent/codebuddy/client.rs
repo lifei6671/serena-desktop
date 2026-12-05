@@ -113,7 +113,8 @@ impl Requests {
                         observed => observed.map_err(|_| Failure::Io),
                     }
                 } => observed,
-                _ = stopped.wait_for(|value| value.is_some()) => Err(self.shared.failure().unwrap_or(Failure::Closed)),
+                // wait_for 的 Ref 仍持有读锁；直接复制首错，避免并发 fail 等写锁时再次 borrow 自锁。
+                failure = stopped.wait_for(|value| value.is_some()) => Err(failure.ok().and_then(|value| *value).unwrap_or(Failure::Closed)),
                 _ = tokio::time::sleep(self.shared.limits.request_timeout) => Err(Failure::Timeout),
             },
         };
@@ -196,7 +197,8 @@ impl Requests {
         };
         let result = tokio::select! {
             biased;
-            _ = stopped.wait_for(|value| value.is_some()) => Err(self.shared.failure().unwrap_or(Failure::Closed)),
+            // wait_for 的 Ref 仍持有读锁；直接复制首错，避免并发 fail 等写锁时再次 borrow 自锁。
+            failure = stopped.wait_for(|value| value.is_some()) => Err(failure.ok().and_then(|value| *value).unwrap_or(Failure::Closed)),
             _ = async {
                 tokio::time::sleep(response_timeout).await;
                 // cancel 已开始后由 owner 的 send/physical-flush deadline 接管，不能沿用旧 Prompt 起点。

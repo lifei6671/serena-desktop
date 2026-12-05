@@ -2060,21 +2060,43 @@ async fn native_cancel_terminal_evidence_failure_and_startup() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_cancel_accepted_before_prompt_flush() {
     use crate::agent::provider::ProviderCancelContext;
-    struct PausedAcceptance {
+    struct CancelAtAcceptance {
         sink: Sink,
-        ready: Arc<tokio::sync::Notify>,
-        release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+        store: StateStore,
+        provider: Arc<CodeBuddyProvider>,
+        deadline: tokio::time::Instant,
     }
-    impl ProviderAcceptanceSink for PausedAcceptance {
-        /// 仅测试同步边界，用握手而非 sleep 排定 durable cancel 在物理 Prompt 之前。
+    impl ProviderAcceptanceSink for CancelAtAcceptance {
+        /// 同步 acceptance 返回前提交真实 cancel，避免跨 worker 握手与本地超时竞争。
         fn accepted(&self) {
-            self.sink.accepted();
-            self.ready.notify_one();
-            self.release
-                .lock()
-                .unwrap()
-                .recv_timeout(std::time::Duration::from_secs(5))
-                .unwrap();
+            // acceptance 是同步接口；显式交还调度 worker，再等待取消事务与原有边界断言。
+            tokio::task::block_in_place(|| {
+                self.sink.accepted();
+                tokio::runtime::Handle::current().block_on(async {
+                    // 同步边界内部也驱动同一截止时间，不能只依赖外层 execute 的 watchdog。
+                    tokio::time::timeout_at(self.deadline, async {
+                        self.provider
+                            .cancel(ProviderCancelContext {
+                                execution_id: "e".into(),
+                            })
+                            .await
+                            .unwrap();
+                        assert!(!self.sink.0.join("prompt.json").exists());
+                        assert!(!self.sink.0.join("cancel.json").exists());
+                        let row = self.store.execution("e".into()).await.unwrap().unwrap();
+                        assert!(row.interrupt_requested_at.is_some());
+                        assert!(
+                            self.store
+                                .workspace_claim(row.canonical_workspace_root)
+                                .await
+                                .unwrap()
+                                .is_some()
+                        );
+                    })
+                    .await
+                    .expect("acceptance cancel exceeded execute deadline");
+                });
+            });
         }
     }
     let bin = tempfile::tempdir().unwrap();
@@ -2082,53 +2104,29 @@ async fn native_cancel_accepted_before_prompt_flush() {
     for mode in ["cancel-read", "closed-input"] {
         let (control, _workspace, store, provider) = setup(&binary, mode).await;
         let provider = Arc::new(provider);
-        let ready = Arc::new(tokio::sync::Notify::new());
-        let (release, receiver) = std::sync::mpsc::channel();
-        let sink = Arc::new(PausedAcceptance {
-            sink: Sink(control.path().into()),
-            ready: ready.clone(),
-            release: std::sync::Mutex::new(receiver),
-        });
-        let executing = provider.clone();
-        let task = tokio::spawn(async move {
-            executing
-                .execute(
-                    ProviderExecutionContext {
-                        execution_id: "e".into(),
-                    },
-                    sink,
-                    Arc::new(SlowTelemetry),
-                )
-                .await
-        });
-        tokio::time::timeout(std::time::Duration::from_secs(30), ready.notified())
-            .await
-            .unwrap();
-        provider
-            .cancel(ProviderCancelContext {
-                execution_id: "e".into(),
-            })
-            .await
-            .unwrap();
-        assert!(!control.path().join("prompt.json").exists());
-        assert!(!control.path().join("cancel.json").exists());
-        let row = store.execution("e".into()).await.unwrap().unwrap();
-        assert!(row.interrupt_requested_at.is_some());
-        assert!(
-            store
-                .workspace_claim(row.canonical_workspace_root)
-                .await
-                .unwrap()
-                .is_some()
-        );
-        release.send(()).unwrap();
-        // 外层 watchdog 必须覆盖生产 request_timeout 与 shutdown cleanup 余量。
+        // 仅覆盖 execute 阶段；native build/setup 已完成，不增加原有 25 秒收敛预算。
         let settle_timeout = crate::agent::codebuddy::protocol::Limits::default().request_timeout
             + std::time::Duration::from_secs(10);
-        let result = tokio::time::timeout(settle_timeout, task)
-            .await
-            .unwrap()
-            .unwrap();
+        let deadline = tokio::time::Instant::now() + settle_timeout;
+        let sink = Arc::new(CancelAtAcceptance {
+            sink: Sink(control.path().into()),
+            store: store.clone(),
+            provider: provider.clone(),
+            deadline,
+        });
+        // 一个 watchdog 覆盖 prepare、同步 acceptance、Prompt 与 cleanup，不遗留无保护的中间段。
+        let result = tokio::time::timeout_at(
+            deadline,
+            provider.execute(
+                ProviderExecutionContext {
+                    execution_id: "e".into(),
+                },
+                sink,
+                Arc::new(SlowTelemetry),
+            ),
+        )
+        .await
+        .unwrap();
         let row = store.execution("e".into()).await.unwrap().unwrap();
         if mode == "cancel-read" {
             assert_eq!(result.unwrap().outcome, ProviderOutcome::Cancelled);

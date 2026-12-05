@@ -165,7 +165,7 @@ fn main() {
                 }
                 if mode == "closed-input" {
                     // 精确注入真实 pipe write 失败，stdout 保留，因此不是 pre-accept EOF。
-                    close_input();
+                    let _retained_reader = close_input();
                     // pipe 故障发生在有效配置之后，确保真正到达 acceptance/Prompt flush 边界。
                     let mut result = effective_catalog(&mode);
                     result["sessionId"] = json!("exact-session");
@@ -327,7 +327,7 @@ fn main() {
                     }
                     if mode == "cancel-pipe" {
                         // 只关闭真实 stdin pipe，stdout 保持打开让 owner 的 cancel write 失败。
-                        close_input();
+                        let _retained_reader = close_input();
                         fs::write(control.join("cancel-ready"), "").unwrap();
                         std::thread::sleep(std::time::Duration::from_secs(30));
                         return;
@@ -401,12 +401,25 @@ fn main() {
     }
 }
 
-/// 故障注入只关闭本进程的 stdin，保留 stdout 用于验证真实 pipe 写入失败。
+/// 故障注入断开整个输入连接；保留 reader 副本，验证失败不依赖所有引用恰好关闭。
 #[cfg(windows)]
-fn close_input() {
+fn close_input() -> std::os::windows::io::OwnedHandle {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetStdHandle(which: u32) -> *mut std::ffi::c_void;
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn DuplicateHandle(
+            source_process: *mut std::ffi::c_void,
+            source: *mut std::ffi::c_void,
+            target_process: *mut std::ffi::c_void,
+            target: *mut *mut std::ffi::c_void,
+            access: u32,
+            inherit: i32,
+            options: u32,
+        ) -> i32;
+        fn DisconnectNamedPipe(handle: *mut std::ffi::c_void) -> i32;
         fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
     }
     #[link(name = "ucrt")]
@@ -418,6 +431,16 @@ fn close_input() {
     unsafe {
         let handle = GetStdHandle(-10i32 as u32);
         assert!(!handle.is_null() && handle as isize != -1);
+        // 非继承副本由当前 fixture 持有到 sleep/Job 清理，关闭单个引用不再能蒙混过关。
+        let mut retained = std::ptr::null_mut();
+        let process = GetCurrentProcess();
+        assert_ne!(
+            DuplicateHandle(process, handle, process, &mut retained, 0, 0, 2),
+            0
+        );
+        let retained = OwnedHandle::from_raw_handle(retained);
+        // CreatePipe 的 read/server 端可以断开连接，使其它 reader 副本仍存活时写入也失败。
+        assert_ne!(DisconnectNamedPipe(handle), 0);
         let crt = _get_osfhandle(0);
         if crt != -1 {
             assert_eq!(_close(0), 0);
@@ -425,6 +448,7 @@ fn close_input() {
         if crt != handle as isize {
             assert_ne!(CloseHandle(handle), 0);
         }
+        retained
     }
 }
 
