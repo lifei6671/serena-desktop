@@ -102,6 +102,12 @@ async fn probe_connection_and_timeout_errors_are_sanitized() {
     // abort 会同时释放 listener 和已接受 socket；同一地址随后必须走 connect error。
     silent_server.abort();
     let _ = silent_server.await;
+    // 独立连接池确保验证新 TCP 连接，避免复用已超时连接而得到不同平台的中断错误。
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
     let error = client
         .get(url)
         .timeout(Duration::from_secs(5))
