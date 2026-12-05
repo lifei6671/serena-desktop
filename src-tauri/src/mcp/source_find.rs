@@ -336,17 +336,14 @@ fn workspace_relative_path(root: &Path, path: &Path) -> Result<String, String> {
 
 /// 检测链接与 Windows reparse point，二者都不得进入递归或作为查找结果。
 fn is_reparse_point(metadata: &fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        metadata.file_attributes() & 0x400 != 0
+        metadata.file_type().is_symlink() || metadata.file_attributes() & 0x400 != 0
     }
     #[cfg(not(windows))]
     {
-        false
+        metadata.file_type().is_symlink()
     }
 }
 

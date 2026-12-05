@@ -1,6 +1,6 @@
 [package]
 name = "serena-desktop"
-version = "1.5.4"
+version = "1.5.5"
 description = "A lightweight desktop supervisor for Serena MCP Server"
 authors = ["lifei6671"]
 edition = "2024"
