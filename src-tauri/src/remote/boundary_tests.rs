@@ -110,10 +110,101 @@ async fn persisted_self_hosted_recreates_broker_and_preserves_unexpired_authoriz
         200
     );
     b.stop().await.unwrap();
+    // Weak 不延长 Broker B 生命周期，保留 drop 当时的现场供重绑定失败诊断。
+    let weak_b = Arc::downgrade(&b);
     drop(b);
+    let b_alive_after_drop = weak_b.strong_count() != 0;
     // Explicit Stop is a revocation and must survive a subsequent application restart.
     let c = broker(paths);
-    c.startup().await.unwrap();
+    if let Err(error) = c.startup().await {
+        let mut diagnostics = format!(
+            "broker rebind failed: pid={} port={} broker_b_alive_after_drop={b_alive_after_drop} broker_b_alive_now={}\n",
+            std::process::id(),
+            config.broker.port,
+            weak_b.strong_count() != 0,
+        );
+        #[cfg(target_os = "macos")]
+        {
+            // CLI 输出直接落到隔离文件；限制运行时间，避免管道 EOF 或诊断命令阻塞失败报告。
+            fn command_snapshot(program: &str, args: &[&str]) -> String {
+                use std::{process::Stdio, time::Instant};
+
+                let output = tempfile::tempfile().unwrap();
+                let child = std::process::Command::new(program)
+                    .args(args)
+                    .stdin(Stdio::null())
+                    .stdout(output.try_clone().unwrap())
+                    .stderr(output.try_clone().unwrap())
+                    .spawn();
+                let mut child = match child {
+                    Ok(child) => child,
+                    Err(error) => return format!("{program}: spawn failed: {error}\n"),
+                };
+                let started = Instant::now();
+                let status = loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) => break format!("{status}"),
+                        Ok(None) if started.elapsed() < Duration::from_secs(3) => {
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
+                        pending => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            break format!("deadline/wait failure: {pending:?}");
+                        }
+                    }
+                };
+                let mut output = output;
+                std::io::Seek::rewind(&mut output).unwrap();
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut output, &mut bytes).unwrap();
+                // 系统工具输出可能不是 UTF-8；有损显示，避免掩盖原始绑定失败。
+                let text = String::from_utf8_lossy(&bytes);
+                format!("{program} {args:?}: {status}\n{text}")
+            }
+
+            let port = config.broker.port.to_string();
+            diagnostics.push_str(&command_snapshot(
+                "/usr/sbin/lsof",
+                &["-nP", &format!("-iTCP:{port}")],
+            ));
+            // 保留匹配端口的全部 TCP 状态，包含无进程 owner 的 TIME_WAIT；不输出其它连接。
+            let netstat = command_snapshot("/usr/sbin/netstat", &["-anv", "-p", "tcp"]);
+            diagnostics.push_str("netstat matching endpoints:\n");
+            for line in netstat.lines().filter(|line| {
+                line.starts_with("/usr/sbin/netstat")
+                    || line.split_whitespace().any(|field| {
+                        field
+                            .rsplit_once('.')
+                            .is_some_and(|(_, value)| value == port)
+                    })
+            }) {
+                diagnostics.push_str(line);
+                diagnostics.push('\n');
+            }
+            diagnostics.push_str(&command_snapshot(
+                "/usr/sbin/sysctl",
+                &[
+                    "net.inet.ip.portrange.first",
+                    "net.inet.ip.portrange.last",
+                    "net.inet.ip.portrange.hifirst",
+                    "net.inet.ip.portrange.hilast",
+                ],
+            ));
+        }
+        // 仅输出该端口的 bind 错误诊断，不包含 OAuth、请求正文或配置文件。
+        let bind_log = std::fs::read_to_string(&c.supervisor.paths.app_log).unwrap_or_default();
+        for line in bind_log.lines().filter(|line| {
+            line.contains("code=BROKER_")
+                && line.contains(&format!("port={} ·", config.broker.port))
+                && line.contains("raw_os_error=")
+                && line.contains("system_error=")
+        }) {
+            diagnostics.push_str(line);
+            diagnostics.push('\n');
+        }
+        panic!("{error}\n{diagnostics}");
+    }
     assert_eq!(
         post(&c, "initialize", Some(&old_token), "mcp.example.com", None)
             .await
