@@ -357,6 +357,53 @@ async fn configuration_catalog_managed_job_converges_without_product_side_effect
     }
 }
 
+/// 显式本机验收完整模型目录，只读取本次临时 Session 的各模型 ACK，不发送 Prompt。
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "requires explicitly selected installed CodeBuddy and existing local authentication"]
+async fn real_codebuddy_managed_configuration_catalog_smoke() {
+    let directory = tempfile::tempdir().unwrap();
+    let workspace = directory.path().join("workspace");
+    let data = directory.path().join("data");
+    std::fs::create_dir(&workspace).unwrap();
+    let discovery = crate::agent::codebuddy::discover().expect("installed CodeBuddy discovery");
+    let store = crate::agent::store::StateStore::open(data.clone())
+        .await
+        .unwrap();
+    let provider =
+        CodeBuddyProvider::from_discovery(store, "real-catalog-smoke".into(), Ok(discovery));
+    let catalog = provider
+        .configuration_catalog(ProviderConfigurationCatalogContext {
+            cwd: crate::config::canonicalize_workspace_root(&workspace)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+        })
+        .await
+        .expect("real managed CodeBuddy catalog must be readable");
+    assert!(!catalog.models.is_empty());
+    assert!(catalog.models.iter().all(|model| !model.id.is_empty()));
+    // 只输出计数，不输出用户模型偏好、认证、Session 正文或原始 wire。
+    println!(
+        "CodeBuddy catalog model_count={} reasoning_model_count={}",
+        catalog.models.len(),
+        catalog
+            .models
+            .iter()
+            .filter(|model| !model.reasoning_options.is_empty())
+            .count()
+    );
+    let connection = rusqlite::Connection::open(data.join("agent-state.db")).unwrap();
+    for table in ["executions", "workspace_claims", "runtime_instances"] {
+        let count: i64 = connection
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
+}
+
 /// 绕过 admission 也不能 execute/cancel；startup 可独立恢复空的历史集合。
 #[tokio::test]
 async fn lifecycle_methods_never_start_unimplemented_behavior() {

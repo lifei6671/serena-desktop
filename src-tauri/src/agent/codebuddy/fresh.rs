@@ -560,7 +560,18 @@ impl SessionCatalog {
                     return Err(Failure::Configuration);
                 }
             }
-            if !ids.contains(current) {
+            let configured_model = unique_select_current(
+                self.response.config_options.as_deref().unwrap_or_default(),
+                "model",
+                SessionConfigOptionCategory::Model,
+            )?;
+            // CLI 升级后可能保留已下架的当前模型。两份当前值必须一致，目录仍可展示
+            // 现役模型；实际执行与显式选择继续只接受 availableModels 中的模型。
+            if configured_model
+                .as_deref()
+                .is_some_and(|configured| configured != current)
+                || (!ids.contains(current) && configured_model.is_none())
+            {
                 return Err(Failure::Configuration);
             }
         }
@@ -1000,7 +1011,7 @@ fn select_contains(kind: &SessionConfigKind, value: &str) -> bool {
     }
 }
 
-/// 当前值必须存在于目录，重复 id 不得产生模糊目标。
+/// 普通配置当前值必须存在于目录；模型项允许保留已下架的值供调用方明确选择修复。
 fn validate_options(options: &[SessionConfigOption]) -> Result<(), Failure> {
     let mut ids = HashSet::new();
     for option in options {
@@ -1008,9 +1019,14 @@ fn validate_options(options: &[SessionConfigOption]) -> Result<(), Failure> {
             return Err(Failure::Configuration);
         }
         match &option.kind {
-            SessionConfigKind::Select(select)
-                if select_contains(&option.kind, &select.current_value.to_string()) =>
-            {
+            SessionConfigKind::Select(select) => {
+                let current = select.current_value.to_string();
+                let model_option = option.id.to_string() == "model"
+                    && option.category == Some(SessionConfigOptionCategory::Model);
+                if current.is_empty() || (!model_option && !select_contains(&option.kind, &current))
+                {
+                    return Err(Failure::Configuration);
+                }
                 let values: Vec<String> = match &select.options {
                     SessionConfigSelectOptions::Ungrouped(options) => {
                         options.iter().map(|v| v.value.to_string()).collect()

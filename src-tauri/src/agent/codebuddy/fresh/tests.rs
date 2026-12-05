@@ -633,6 +633,192 @@ fn catalog_options_reject_ambiguous_values_and_multitask_true() {
     );
 }
 
+/// 重现真实 CLI 升级后的目录：当前模型已下架，但现役模型和推理选项仍有效。
+fn retired_model_catalog() -> SessionCatalog {
+    SessionCatalog {
+        response: serde_json::from_value(json!({
+            "sessionId":"exact-session",
+            "configOptions":[
+                execution_option("model", "model", "retired-model", &["model-a", "model-b"]),
+                execution_option("thought_level", "thought_level", "high", &["low", "high"])
+            ]
+        }))
+        .unwrap(),
+        models: Some(json!({
+            "currentModelId":"retired-model",
+            "availableModels":[
+                {"modelId":"model-a","name":"Model A","_meta":{"supportsReasoning":true}},
+                {"modelId":"model-b","name":"Model B","_meta":{"supportsReasoning":true}}
+            ]
+        })),
+    }
+}
+
+#[test]
+/// 过期当前模型可展示，但不能作为可选项或实际执行配置，也不能宽松接受其它损坏目录。
+fn retired_current_model_keeps_catalog_readable_without_execution_fallback() {
+    let catalog = retired_model_catalog();
+    let projected = catalog.configuration_catalog().unwrap();
+    assert_eq!(projected.current_model.as_deref(), Some("retired-model"));
+    assert_eq!(projected.models.len(), 2);
+    assert!(
+        projected
+            .models
+            .iter()
+            .all(|model| model.id != "retired-model")
+    );
+    let option = &catalog.response.config_options.as_ref().unwrap()[0];
+    assert!(!option_accepts(option, &"retired-model".into()));
+    assert_eq!(
+        catalog.effective_execution_profile(),
+        Err(Failure::Configuration)
+    );
+
+    for invalid in [
+        "mismatch",
+        "empty-model-id",
+        "duplicate-model-id",
+        "empty-current",
+        "thought-current",
+        "mode-current",
+    ] {
+        let mut catalog = retired_model_catalog();
+        match invalid {
+            "mismatch" => {
+                catalog.models.as_mut().unwrap()["currentModelId"] =
+                    json!("different-retired-model")
+            }
+            "empty-model-id" => {
+                catalog.models.as_mut().unwrap()["availableModels"][0]["modelId"] = json!("")
+            }
+            "duplicate-model-id" => {
+                catalog.models.as_mut().unwrap()["availableModels"][1]["modelId"] = json!("model-a")
+            }
+            "empty-current" => catalog.models.as_mut().unwrap()["currentModelId"] = json!(""),
+            "thought-current" | "mode-current" => {
+                let category = if invalid == "thought-current" {
+                    "thought_level"
+                } else {
+                    "mode"
+                };
+                catalog.response.config_options.as_mut().unwrap().push(
+                    serde_json::from_value(execution_option(
+                        "invalid-option",
+                        category,
+                        "absent",
+                        &["known"],
+                    ))
+                    .unwrap(),
+                );
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(catalog.validate(), Err(Failure::Configuration), "{invalid}");
+    }
+}
+
+#[tokio::test]
+/// 真实受管链路可枚举过期当前模型的目录，显式切换现役模型后执行；旧模型请求仍明确拒绝。
+async fn retired_current_model_can_be_explicitly_replaced_and_catalogued() {
+    let bin_dir = tempfile::tempdir().unwrap();
+    let base = build(bin_dir.path());
+    for scenario in ["catalog", "replace", "retired-request"] {
+        let (dir, store, id, resolved) = fixture(&base, "profile", true).await;
+        let catalog = retired_model_catalog();
+        let mut response = serde_json::to_value(catalog.response).unwrap();
+        response["models"] = catalog.models.unwrap();
+        std::fs::write(dir.path().join("new.json"), response.to_string()).unwrap();
+        for (sequence, model) in [
+            (1, "model-a"),
+            (
+                2,
+                if scenario == "catalog" {
+                    "model-b"
+                } else {
+                    "model-a"
+                },
+            ),
+        ] {
+            let options = json!({"configOptions":[
+                execution_option("model", "model", model, &["model-a", "model-b"]),
+                execution_option("thought_level", "thought_level", "high", &["low", "high"])
+            ]});
+            std::fs::write(
+                dir.path().join(format!("config-{sequence}.json")),
+                options.to_string(),
+            )
+            .unwrap();
+        }
+        let desired = match scenario {
+            "replace" => DesiredConfiguration {
+                model: Some("model-a".into()),
+                reasoning: Some("high".into()),
+                ..DesiredConfiguration::default()
+            },
+            "retired-request" => DesiredConfiguration {
+                model: Some("retired-model".into()),
+                ..DesiredConfiguration::default()
+            },
+            _ => DesiredConfiguration::default(),
+        };
+        let result = prepare(
+            store.clone(),
+            "host".into(),
+            id.clone(),
+            &resolved,
+            desired,
+            Limits::default(),
+        )
+        .await;
+        if scenario == "retired-request" {
+            assert!(matches!(result, Err(Failure::Configuration)));
+        } else {
+            let mut prepared = result.unwrap();
+            if scenario == "catalog" {
+                assert_eq!(
+                    prepared.catalog.effective_execution_profile(),
+                    Err(Failure::Configuration)
+                );
+                let requests = prepared.runtime.client.as_ref().unwrap().requests.clone();
+                let projected = prepared
+                    .catalog
+                    .configuration_catalog_for_provider(&requests)
+                    .await
+                    .unwrap();
+                assert_eq!(projected.current_model.as_deref(), Some("retired-model"));
+                assert_eq!(projected.models.len(), 2);
+                assert!(
+                    projected
+                        .models
+                        .iter()
+                        .all(|model| model.reasoning_options.len() == 2)
+                );
+            } else {
+                let profile = prepared.catalog.effective_execution_profile().unwrap();
+                assert_eq!(profile.model.as_deref(), Some("model-a"));
+                assert_eq!(profile.reasoning.as_deref(), Some("high"));
+            }
+            prepared.shutdown().await.unwrap();
+        }
+        cleanup_evidence(&store, &id).await;
+        let rows = wire(dir.path());
+        assert!(rows.iter().all(|row| row["method"] != "session/prompt"));
+        let config: Vec<_> = rows
+            .iter()
+            .filter(|row| row["method"] == "session/set_config_option")
+            .collect();
+        assert_eq!(
+            config.len(),
+            if scenario == "retired-request" { 0 } else { 2 }
+        );
+        assert!(
+            config
+                .iter()
+                .all(|row| row["params"]["value"] != "retired-model")
+        );
+    }
+}
+
 #[tokio::test]
 /// model ACK 必须先替换目录，reasoning 才能按新 options 校验并发送。
 async fn model_then_reasoning_uses_sequential_ack_authority() {
