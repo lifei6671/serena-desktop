@@ -91,7 +91,8 @@ jobs:
           if-no-files-found: error
 
   release-macos:
-    runs-on: macos-14
+    # 使用受支持的 macOS 15 标签，并在运行前继续校验 Apple Silicon 架构。
+    runs-on: macos-15
     timeout-minutes: 90
     defaults:
       run:

@@ -26,7 +26,9 @@ test("release is tag-only with two complete platform gates and one publish job",
   assert.equal((workflow.match(/contents: write/gu) ?? []).length, 1);
   assert.equal((workflow.match(/softprops\/action-gh-release@v3/gu) ?? []).length, 1);
   assert.match(jobs["release-windows"], /runs-on: windows-2022/u);
-  assert.match(jobs["release-macos"], /runs-on: macos-14/u);
+  assert.match(jobs["release-macos"], /runs-on: macos-15/u);
+  // 拒绝已退役标签，防止质量与发布任务在启动前被取消。
+  assert.doesNotMatch(workflow, /runs-on:\s*macos-14\b/u);
   assert.match(jobs.publish, /needs: \[release-windows, release-macos\]/u);
 
   const common = [

@@ -46,7 +46,9 @@ test("CI workflow runs the complete Windows and Apple Silicon quality gate witho
   assert.deepEqual(Object.keys(jobs), ["quality-windows", "quality-macos"]);
   assert.match(jobs["quality-windows"], /runs-on: windows-2022/u);
   assert.match(jobs["quality-windows"], /shell: pwsh/u);
-  assert.match(jobs["quality-macos"], /runs-on: macos-14/u);
+  assert.match(jobs["quality-macos"], /runs-on: macos-15/u);
+  // 拒绝已退役标签，防止质量与发布任务在启动前被取消。
+  assert.doesNotMatch(workflow, /runs-on:\s*macos-14\b/u);
   assert.match(jobs["quality-macos"], /shell: bash/u);
   assert.match(jobs["quality-macos"], /run: test "\$\(uname -m\)" = arm64/u);
   assert.doesNotMatch(jobs["quality-windows"], /uname -m/u);
