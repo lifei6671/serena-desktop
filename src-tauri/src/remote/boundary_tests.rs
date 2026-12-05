@@ -127,7 +127,10 @@ async fn persisted_self_hosted_recreates_broker_and_preserves_unexpired_authoriz
         {
             // CLI 输出直接落到隔离文件；限制运行时间，避免管道 EOF 或诊断命令阻塞失败报告。
             fn command_snapshot(program: &str, args: &[&str]) -> String {
-                use std::{process::Stdio, time::Instant};
+                use std::{
+                    process::Stdio,
+                    time::{Duration, Instant},
+                };
 
                 let output = tempfile::tempfile().unwrap();
                 let child = std::process::Command::new(program)
