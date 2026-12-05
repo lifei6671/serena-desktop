@@ -13,7 +13,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub(crate) const RUNTIME_PLATFORM: &str = "macos";
@@ -199,6 +199,7 @@ fn capture_identity_or_exited(
     capture_identity_or_exited_with(child, macos_process::Identity::capture)
 }
 
+/// 注入 identity 读取，仍只由持有的直接 child 确认退出事实。
 fn capture_identity_or_exited_with<Capture>(
     child: &mut Child,
     capture: Capture,
@@ -208,12 +209,48 @@ where
 {
     match capture(child.id()) {
         Ok(identity) => Ok(Some(identity)),
-        Err(identity_error) => match child.try_wait() {
-            // 进程已退出时不存在 live leader 可验证；后续只允许观察已冻结的 PGID 是否为空。
-            Ok(Some(_)) => Ok(None),
-            Ok(None) => Err(failure("COMMAND_PROCESS_IDENTITY_FAILED", identity_error)),
-            Err(wait_error) => Err(failure("COMMAND_PROCESS_WAIT_FAILED", wait_error)),
-        },
+        Err(identity_error) => {
+            let started = Instant::now();
+            confirm_direct_child_exit_after_identity_error(
+                identity_error,
+                || child.try_wait().map(|status| status.is_some()),
+                || started.elapsed(),
+                thread::sleep,
+            )?;
+            // 直接 child 已确认退出；后续只读观察 PGID，不授予未验证组的信号权限。
+            Ok(None)
+        }
+    }
+}
+
+/// ESRCH 可能早于直接 child 可回收；仅给该退出转换最多 100ms，不重试其它身份错误。
+/// 回调限定于此 launcher 的观测与时钟，便于确定性覆盖 Pending 到 Exited 的竞争窗口。
+fn confirm_direct_child_exit_after_identity_error<Wait, Elapsed, Pause>(
+    identity_error: std::io::Error,
+    mut try_wait: Wait,
+    mut elapsed: Elapsed,
+    mut pause: Pause,
+) -> Result<(), LaunchError>
+where
+    Wait: FnMut() -> std::io::Result<bool>,
+    Elapsed: FnMut() -> Duration,
+    Pause: FnMut(Duration),
+{
+    let exit_transition = identity_error.raw_os_error() == Some(libc::ESRCH);
+    loop {
+        match try_wait() {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(wait_error) => return Err(failure("COMMAND_PROCESS_WAIT_FAILED", wait_error)),
+        }
+        if !exit_transition {
+            return Err(failure("COMMAND_PROCESS_IDENTITY_FAILED", identity_error));
+        }
+        let remaining = Duration::from_millis(100).saturating_sub(elapsed());
+        if remaining.is_zero() {
+            return Err(failure("COMMAND_PROCESS_IDENTITY_FAILED", identity_error));
+        }
+        pause(Duration::from_millis(5).min(remaining));
     }
 }
 
@@ -393,6 +430,85 @@ mod tests {
         assert_eq!(error.code, "COMMAND_PROCESS_IDENTITY_FAILED");
         let _ = live.kill();
         let _ = live.wait();
+    }
+
+    /// ESRCH 的首次 Pending 不能立即失败，必须等直接 child 的实际退出观测。
+    #[test]
+    fn identity_exit_confirmation_observes_pending_then_exited() {
+        use std::cell::Cell;
+
+        let polls = Cell::new(0);
+        let elapsed = Cell::new(Duration::ZERO);
+        confirm_direct_child_exit_after_identity_error(
+            std::io::Error::from_raw_os_error(libc::ESRCH),
+            || {
+                polls.set(polls.get() + 1);
+                Ok(polls.get() == 2)
+            },
+            || elapsed.get(),
+            |duration| elapsed.set(elapsed.get() + duration),
+        )
+        .unwrap();
+        assert_eq!(polls.get(), 2);
+        assert_eq!(elapsed.get(), Duration::from_millis(5));
+    }
+
+    /// 持续存活不能因 ESRCH 放行；退出确认到期后必须保留身份失败。
+    #[test]
+    fn identity_exit_confirmation_rejects_live_child_at_deadline() {
+        use std::cell::Cell;
+
+        let polls = Cell::new(0);
+        let elapsed = Cell::new(Duration::ZERO);
+        let error = confirm_direct_child_exit_after_identity_error(
+            std::io::Error::from_raw_os_error(libc::ESRCH),
+            || {
+                polls.set(polls.get() + 1);
+                assert!(polls.get() <= 100, "exit confirmation exceeded its bound");
+                Ok(false)
+            },
+            || elapsed.get(),
+            |duration| elapsed.set(elapsed.get() + duration),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "COMMAND_PROCESS_IDENTITY_FAILED");
+        assert_eq!(elapsed.get(), Duration::from_millis(100));
+        assert!(polls.get() > 1);
+    }
+
+    /// 非 ESRCH 错误保持原来的一次观测语义，不借退出转换窗口重试或放行。
+    #[test]
+    fn identity_exit_confirmation_does_not_retry_other_identity_errors() {
+        use std::cell::Cell;
+
+        for code in [libc::EPERM, libc::EIO, libc::EPROTO] {
+            let polls = Cell::new(0);
+            let error = confirm_direct_child_exit_after_identity_error(
+                std::io::Error::from_raw_os_error(code),
+                || {
+                    polls.set(polls.get() + 1);
+                    Ok(false)
+                },
+                || panic!("non-ESRCH identity failure must not start a retry window"),
+                |_| panic!("non-ESRCH identity failure must not sleep"),
+            )
+            .unwrap_err();
+            assert_eq!(error.code, "COMMAND_PROCESS_IDENTITY_FAILED");
+            assert_eq!(polls.get(), 1);
+        }
+    }
+
+    /// try_wait 的未知错误必须保留独立失败，不被 identity 的 ESRCH 覆盖。
+    #[test]
+    fn identity_exit_confirmation_preserves_wait_errors() {
+        let error = confirm_direct_child_exit_after_identity_error(
+            std::io::Error::from_raw_os_error(libc::ESRCH),
+            || Err(std::io::Error::from_raw_os_error(libc::ECHILD)),
+            || panic!("wait failure must not start a retry window"),
+            |_| panic!("wait failure must not sleep"),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "COMMAND_PROCESS_WAIT_FAILED");
     }
 
     /// 极短命 process 即使先于 identity capture 退出，也必须形成可收敛的 Command control。
