@@ -22,6 +22,8 @@ const SCHEMA_V11: &str = include_str!("schema_v11.sql");
 const SCHEMA_V12: &str = include_str!("schema_v12.sql");
 const SCHEMA_V13: &str = include_str!("schema_v13.sql");
 const SCHEMA_V14: &str = include_str!("schema_v14.sql");
+/// v15 仅增加历史列表的覆盖索引，不改写任何已有表或历史值。
+const SCHEMA_V15: &str = include_str!("schema_v15.sql");
 
 mod codebuddy;
 pub(crate) mod codebuddy_runtime;
@@ -351,10 +353,10 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .map_err(|e| e.to_string())?;
-    if !(0..=14).contains(&version) {
+    if !(0..=15).contains(&version) {
         return Err(format!("unsupported agent state schema version: {version}"));
     }
-    if version == 14 {
+    if version == 15 {
         return check_foreign_keys(connection);
     }
     // SQLite 不能在事务内切换 foreign_keys；父表重建前关闭，提交前后均检查外键。
@@ -376,7 +378,7 @@ fn migrate(connection: &mut Connection) -> Result<(), String> {
     check_foreign_keys(connection)
 }
 
-/// 所有历史 migration 与 v14 共用一个 IMMEDIATE 事务，失败时整体回滚。
+/// 所有历史 migration 与 v15 共用一个 IMMEDIATE 事务，失败时整体回滚。
 fn migrate_in_transaction(connection: &mut Connection) -> Result<(), String> {
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -403,7 +405,7 @@ fn migrate_in_transaction(connection: &mut Connection) -> Result<(), String> {
             }
             apply_migration(&transaction, 1, SCHEMA_V1).map_err(|e| e.to_string())?;
         }
-        1..=14 => {}
+        1..=15 => {}
         _ => return Err(format!("unsupported agent state schema version: {version}")),
     }
     if version < 2 {
@@ -456,6 +458,9 @@ fn migrate_in_transaction(connection: &mut Connection) -> Result<(), String> {
     }
     if version < 14 {
         apply_migration(&transaction, 14, SCHEMA_V14).map_err(|e| e.to_string())?;
+    }
+    if version < 15 {
+        apply_migration(&transaction, 15, SCHEMA_V15).map_err(|e| e.to_string())?;
     }
     transaction.commit().map_err(|e| e.to_string())
 }
@@ -535,16 +540,27 @@ mod tests;
 mod runtime_attempts;
 pub mod transactions;
 
+/// 业务操作仍读取完整持久化记录，保持正文与生命周期证据的既有契约。
 fn execution_record(c: &Connection, id: &str) -> rusqlite::Result<Option<ExecutionRecord>> {
+    execution_record_projection(c, id, true).map(|row| row.map(|(record, _)| record))
+}
+
+/// 摘要保留实际配置及证据字段，但仅在详情或业务操作显式装载结果正文。
+fn execution_record_projection(
+    c: &Connection,
+    id: &str,
+    include_result: bool,
+) -> rusqlite::Result<Option<(ExecutionRecord, bool)>> {
     c.query_row(
             "SELECT id, agent_id, request_key, request_hash, prompt, execution_profile_json,
              workspace_id, canonical_workspace_root, workspace_generation, provider, mode, parent_execution_id, thread_id,
              runtime_instance_id, status, dispatch_state, revision, background_cleanup_state,
-             release_evidence_state, release_evidence_kind, release_evidence_json, result_completeness, turn_id, provider_terminal_status, provider_terminal_evidence_runtime_instance_id, final_result_json
+             release_evidence_state, release_evidence_kind, release_evidence_json, result_completeness, turn_id, provider_terminal_status, provider_terminal_evidence_runtime_instance_id,
+             CASE WHEN ?2 THEN final_result_json ELSE NULL END
              , interrupt_requested_at, interrupt_ack_at, interrupt_timeout_at, interrupt_diagnostic, provider_terminal_evidence_at, error_code, error_message,
              last_activity_at, activity_phase, tool_category, activity_summary_code, activity_sequence,
-             effective_execution_profile_json
-             FROM executions WHERE id = ?1", [&id], |r| Ok(ExecutionRecord {
+             effective_execution_profile_json, final_result_json IS NOT NULL
+             FROM executions WHERE id = ?1", params![id, include_result], |r| Ok((ExecutionRecord {
                 id: r.get(0)?, agent_id: r.get(1)?, request_key: r.get(2)?, request_hash: r.get(3)?,
                 prompt: r.get(4)?, execution_profile_json: r.get(5)?, workspace_id: r.get(6)?,
                 canonical_workspace_root: r.get(7)?, workspace_generation: r.get::<_, i64>(8)?.try_into().map_err(|_| rusqlite::Error::IntegralValueOutOfRange(8, -1))?, provider: r.get(9)?, mode: r.get(10)?,
@@ -559,5 +575,5 @@ fn execution_record(c: &Connection, id: &str) -> rusqlite::Result<Option<Executi
                  last_activity_at: r.get(33)?, activity_phase: r.get(34)?, tool_category: r.get(35)?,
                  activity_summary_code: r.get(36)?, activity_sequence: r.get(37)?,
                  effective_execution_profile_json: r.get(38)?,
-             })).optional()
+             }, r.get(39)?))).optional()
 }

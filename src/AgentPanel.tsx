@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { api } from "./api";
 import { agentRequests } from "./agentRequests";
+import { useWindowVisibility } from "./useWindowVisibility";
 import { providerCardPresentation, executionStatus, executionWorkspace, taskSummary } from "./agentPresentation";
 const ExecutionDetails = lazy(() => import("./ExecutionDetails").then(module => ({ default: module.ExecutionDetails })));
 import type { AgentAction, AgentProviderSettings, AgentRoleProviderDefaults, ExecutionConfigurationCatalog, ExecutionView, ProviderCatalogSnapshot, Workspace } from "./types";
@@ -20,9 +21,15 @@ type RoleEdits = Partial<Record<TaskRole, { value: string | null; pending: boole
 type ProviderEdits = Partial<Record<string, { value: boolean; pending: boolean }>>;
 type DefaultsValue = { model: string | null; reasoning: string | null };
 type DefaultsEdits = Record<string, { value: DefaultsValue; pending: boolean } | undefined>;
-type ConfigurationCatalogState = { loading: boolean; value?: ExecutionConfigurationCatalog; error?: boolean };
+type ConfigurationCatalogState = { loading: boolean; value?: ExecutionConfigurationCatalog; error?: string };
 
-export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, sidebarContainer, onShowTask, onShowAgent, onWorkspaceRename = async () => false, onWorkspaceRemove = async () => false, detailView = true }: { detailView?: boolean; sidebarContainer?: HTMLElement | null; onShowTask?: () => void; onShowAgent?: () => void; workspace: Workspace | null; workspaces?: Workspace[]; onSelectWorkspace?: () => void; onWorkspaceRename?: (id: string, name: string) => Promise<boolean>; onWorkspaceRemove?: (id: string) => Promise<boolean> }) {
+/** 保留 Provider 设置与任务详情，仅为当前可见页面查询管理快照。 */
+export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, sidebarContainer, onShowTask, onShowAgent, onWorkspaceRename = async () => false, onWorkspaceRemove = async () => false, detailView = true, active = true }: { active?: boolean; detailView?: boolean; sidebarContainer?: HTMLElement | null; onShowTask?: () => void; onShowAgent?: () => void; workspace: Workspace | null; workspaces?: Workspace[]; onSelectWorkspace?: () => void; onWorkspaceRename?: (id: string, name: string) => Promise<boolean>; onWorkspaceRemove?: (id: string) => Promise<boolean> }) {
+  const windowVisible = useWindowVisibility();
+  const pollingEnabled = active && windowVisible;
+  const [detail, setDetail] = useState<ExecutionView | null>(null);
+  // 任务详情仍需刷新执行快照，但隐藏的管理区无需读取目录或启动配置探测 Runtime。
+  const managementVisible = pollingEnabled && (!detailView || !detail);
   const [rows, setRows] = useState<ExecutionView[]>([]);
   const [catalog, setCatalog] = useState<ProviderCatalogSnapshot | null>(null);
   const [catalogError, setCatalogError] = useState(false);
@@ -36,17 +43,23 @@ export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, side
   const defaultsEditsRef = useRef<DefaultsEdits>({});
   const defaultsGenerations = useRef<Record<string, number>>({});
   const [configurationCatalogs, setConfigurationCatalogs] = useState<Record<string, ConfigurationCatalogState>>({});
-  // in-flight 与成功缓存分离：失败必须允许后续轮询重试，成功则避免重复启动临时 Runtime。
+  // 同一工作区代次与 Provider 只自动读取一次；失败保留诊断，后续仅响应显式重试。
   const configurationRequests = useRef(new Set<string>());
-  const configurationLoaded = useRef(new Set<string>());
+  const configurationAttempted = useRef(new Set<string>());
+  const catalogWaiting = useRef(false);
+  const catalogRefreshAgain = useRef<(() => void) | null>(null);
   // 目录独立读取，失败不阻塞侧栏导航或详情操作。
   useEffect(() => {
+    if (!managementVisible) return;
     let disposed = false;
-    let waiting = false;
     /** 仅获取当前目录快照，不触发健康刷新。 */
-    async function refreshCatalog() {
-      if (waiting) return;
-      waiting = true;
+    async function refreshCatalog(afterPending = false) {
+      if (disposed) return;
+      if (catalogWaiting.current) {
+        if (afterPending) catalogRefreshAgain.current = () => { void refreshCatalog(); };
+        return;
+      }
+      catalogWaiting.current = true;
       const generations = { ...roleGenerations.current };
       const enabledGenerations = { ...providerGenerations.current };
       const savedDefaultsGenerations = { ...defaultsGenerations.current };
@@ -79,32 +92,48 @@ export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, side
         }
       } catch {
         if (!disposed) setCatalogError(true);
-      } finally { waiting = false; }
+      } finally {
+        catalogWaiting.current = false;
+        // 恢复页面时合并一次最新目录查询，避免与隐藏前的旧请求重叠。
+        const queuedRefresh = catalogRefreshAgain.current;
+        catalogRefreshAgain.current = null;
+        queuedRefresh?.();
+      }
     }
-    void refreshCatalog();
+    void refreshCatalog(true);
     const timer = setInterval(() => void refreshCatalog(), 1500);
-    return () => { disposed = true; clearInterval(timer); };
-  }, []);
-  // 只为当前角色实际选中的 Provider 查询动态目录；查询失败不改写设置。
+    return () => { disposed = true; catalogRefreshAgain.current = null; clearInterval(timer); };
+  }, [managementVisible]);
+  const workspaceId = workspace?.id;
+  const workspaceGeneration = workspace?.generation;
+  const selectedConfigurationProviders = [...new Set((Object.keys(roleLabels) as TaskRole[])
+    .map(role => roleEdits[role] ? roleEdits[role]!.value : catalog?.roleRouting[role] ?? null)
+    .filter((value): value is string => value !== null))].sort();
+  // 依赖具体 Provider ID，不因状态目录的每轮新对象重新触发配置读取。
+  const configurationProvidersKey = JSON.stringify(selectedConfigurationProviders);
+
+  /** 按工作区代次隔离配置请求；失败保留已尝试状态，显式重试仍受进行中锁保护。 */
+  const loadConfiguration = useCallback((providerId: string, retry = false) => {
+    if (!managementVisible || !workspaceId) return;
+    const key = `${workspaceId}:${workspaceGeneration}:${providerId}`;
+    if (configurationRequests.current.has(key) || (!retry && configurationAttempted.current.has(key))) return;
+    configurationAttempted.current.add(key);
+    configurationRequests.current.add(key);
+    setConfigurationCatalogs(old => ({ ...old, [key]: { ...old[key], loading: true } }));
+    void api.agentProviderConfigurationCatalog(providerId, workspaceId).then(value => {
+      // 返回值始终写回发起请求时的 key，旧工作区请求不能覆盖当前配置。
+      setConfigurationCatalogs(old => ({ ...old, [key]: { loading: false, value } }));
+    }).catch(error => {
+      const diagnostic = error instanceof Error ? error.message || error.name : String(error) || "模型目录读取失败";
+      setConfigurationCatalogs(old => ({ ...old, [key]: { loading: false, error: diagnostic } }));
+    }).finally(() => configurationRequests.current.delete(key));
+  }, [managementVisible, workspaceId, workspaceGeneration]);
+
+  // 首次进入选中上下文时自动读取一次；轮询、角色切回或窗口恢复不会重试失败上下文。
   useEffect(() => {
-    if (!catalog || !workspace) return;
-    const providers = new Set((Object.keys(roleLabels) as TaskRole[])
-      .map(role => roleEditsRef.current[role] ? roleEditsRef.current[role]!.value : catalog.roleRouting[role] ?? null)
-      .filter((value): value is string => value !== null));
-    for (const providerId of providers) {
-      const key = `${workspace.id}:${workspace.generation}:${providerId}`;
-      if (configurationLoaded.current.has(key) || configurationRequests.current.has(key)) continue;
-      configurationRequests.current.add(key);
-      setConfigurationCatalogs(old => ({ ...old, [key]: { loading: true } }));
-      void api.agentProviderConfigurationCatalog(providerId, workspace.id).then(value => {
-        configurationLoaded.current.add(key);
-        setConfigurationCatalogs(old => ({ ...old, [key]: { loading: false, value } }));
-      }).catch(() => {
-        // 失败不能进入成功缓存；下一次 Provider catalog poll 会再次尝试同一个 key。
-        setConfigurationCatalogs(old => ({ ...old, [key]: { loading: false, error: true } }));
-      }).finally(() => configurationRequests.current.delete(key));
-    }
-  }, [catalog, roleEdits, workspace]);
+    const providerIds: string[] = JSON.parse(configurationProvidersKey);
+    for (const providerId of providerIds) loadConfiguration(providerId);
+  }, [configurationProvidersKey, loadConfiguration]);
   /** 独立提交一个角色，返回全量 settings 时仅采纳当前角色，避免乱序响应覆盖其它保存。 */
   async function saveRoleRoute(role: TaskRole, providerId: string | null) {
     if (!catalog || roleEditsRef.current[role]?.pending) return;
@@ -203,20 +232,34 @@ export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, side
   const [errorExecutionId, setErrorExecutionId] = useState<string>();
   const [busy, setBusy] = useState(agentRequests.inFlight);
   const [retry, setRetry] = useState<AgentAction | null>(agentRequests.pending);
-  const [detail, setDetail] = useState<ExecutionView | null>(null);
   const detailRecord = useRef<ExecutionView | null>(null);
   useEffect(() => { detailRecord.current = detail; }, [detail]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
   const mounted = useRef(false);
   const listWaiting = useRef(false);
+  const refreshAgain = useRef<number | null>(null);
+  const latestRefresh = useRef<() => Promise<void>>(async () => {});
+  const polling = useRef(pollingEnabled);
   const detailWaiting = useRef(false);
   const epoch = useRef(0);
   const detailRequest = useRef(0);
   const opener = useRef<HTMLElement | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (listWaiting.current || detailWaiting.current || agentRequests.inFlight) return;
+  /** 释放查询锁，仅补发恢复时合并且未被后续用户操作失效的查询。 */
+  const finishListRequest = useCallback(() => {
+    listWaiting.current = false;
+    const queuedEpoch = refreshAgain.current;
+    refreshAgain.current = null;
+    if (queuedEpoch === epoch.current && mounted.current && polling.current) void latestRefresh.current();
+  }, []);
+
+  const refresh = useCallback(async (afterPending = false) => {
+    if (listWaiting.current) {
+      if (afterPending) refreshAgain.current = epoch.current;
+      return;
+    }
+    if (detailWaiting.current || agentRequests.inFlight) return;
     listWaiting.current = true;
     const version = epoch.current;
     try {
@@ -244,17 +287,25 @@ export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, side
       if (mounted.current && version === epoch.current) {
         setListError(`任务列表更新失败：${String(e)}`);
       }
-    } finally { listWaiting.current = false; }
-  }, []);
+    } finally { finishListRequest(); }
+  }, [finishListRequest]);
+
+  useEffect(() => { latestRefresh.current = refresh; polling.current = pollingEnabled; }, [refresh, pollingEnabled]);
 
   useEffect(() => {
     mounted.current = true;
-    void refresh();
+    // 卸载时递增请求代次，防止 StrictMode 重挂载接收旧响应。
+    const requestEpoch = epoch;
+    return () => { mounted.current = false; requestEpoch.current++; };
+  }, []);
+  useEffect(() => {
+    if (!pollingEnabled) return;
+    void refresh(true);
     const timer = setInterval(() => {
       setBusy(agentRequests.inFlight); setRetry(agentRequests.pending); void refresh();
     }, 1500);
-    return () => { mounted.current = false; clearInterval(timer); };
-  }, [refresh]);
+    return () => { clearInterval(timer); };
+  }, [refresh, pollingEnabled]);
   const openDetails = useCallback(async (id: string, initial?: ExecutionView) => {
     onShowTask?.();
     const request = ++detailRequest.current;
@@ -350,7 +401,7 @@ export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, side
     </div>;
 
   return <>
-    {sidebarContainer && createPortal(<ProjectTaskNavigation workspaces={workspaces} hiddenIds={hiddenIds} selectedId={detailView ? detail?.executionId : undefined} onDelete={requestDelete} onSelect={(row, trigger) => { opener.current = trigger; void openDetails(row.executionId, row); }} onWorkspaceRename={onWorkspaceRename} onWorkspaceRemove={onWorkspaceRemove} />, sidebarContainer)}
+    {sidebarContainer && createPortal(<ProjectTaskNavigation pollingEnabled={windowVisible} workspaces={workspaces} hiddenIds={hiddenIds} selectedId={detailView ? detail?.executionId : undefined} onDelete={requestDelete} onSelect={(row, trigger) => { opener.current = trigger; void openDetails(row.executionId, row); }} onWorkspaceRename={onWorkspaceRename} onWorkspaceRemove={onWorkspaceRemove} />, sidebarContainer)}
     <Dialog open={deleteRequest !== null} onOpenChange={open => { if (!open) setDeleteRequest(null); }}>
       <DialogContent showCloseButton={false} onCloseAutoFocus={event => { event.preventDefault(); if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus(); }}>
         <DialogHeader><DialogTitle>从列表删除正在处理的任务？</DialogTitle>
@@ -484,6 +535,17 @@ export function AgentPanel({ workspace, workspaces = [], onSelectWorkspace, side
           {configurationUnavailable && <span role="status" className="agent-muted">目录不可用，已保留设置</span>}
         </div>;
       })}</div>}
+      {workspace && selectedConfigurationProviders.map(providerId => {
+        const key = `${workspace.id}:${workspace.generation}:${providerId}`;
+        const configuration = configurationCatalogs[key];
+        if (!configuration?.error) return null;
+        const name = catalog?.providers.find(provider => provider.id === providerId)?.displayName?.trim() || providerId;
+        return <div key={providerId} className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="agent-muted">{name} 模型目录</span>
+          <Button variant="outline" size="sm" className="border-[0.5px]" aria-label={`重试 ${name} 模型目录`} aria-busy={configuration.loading} disabled={configuration.loading} onClick={() => loadConfiguration(providerId, true)}>{configuration.loading ? "正在重试…" : "重试"}</Button>
+          <details className="agent-muted"><summary>错误详情</summary><p className="agent-prose whitespace-pre-wrap">{configuration.error}</p></details>
+        </div>;
+      })}
     </section>
     <div className="agent-workspace-bar"><div><Folder aria-hidden="true" /><span>当前工作区:</span><strong>{workspace?.name ?? "未选择可用工作区"}</strong>{workspace && <code>{workspace.root}</code>}</div>{onSelectWorkspace && <Button variant="ghost" onClick={onSelectWorkspace}>{workspace ? "管理工作区" : "选择工作区"}</Button>}</div>
     {!detail && feedback}

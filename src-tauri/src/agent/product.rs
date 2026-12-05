@@ -1088,7 +1088,10 @@ impl AgentProductService {
         limit: u32,
         include_result: bool,
     ) -> Result<Vec<ExecutionView>, String> {
-        let snapshots = self.store.product_read(id, agent, workspace, limit).await?;
+        let snapshots = self
+            .store
+            .product_read_with_result(id, agent, workspace, limit, include_result)
+            .await?;
         // Registry 仅供可选展示元数据读取；失败不能阻断持久化 Execution 的查询。
         let registry = self.manager.registry().ok();
         let mut views = Vec::with_capacity(snapshots.len());
@@ -1181,7 +1184,7 @@ impl AgentProductService {
                 "completed" | "failed" | "cancelled" | "interrupted" => ProgressPhase::Terminal,
                 _ => return Err(format!("Invalid persisted execution status: {}", r.status)),
             };
-            let result_available = r.final_result_json.is_some();
+            let result_available = s.result_available;
             let activity_phase = r
                 .activity_phase
                 .as_deref()

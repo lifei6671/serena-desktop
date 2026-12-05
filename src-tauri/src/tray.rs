@@ -235,6 +235,8 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        // 从托盘恢复后立即刷新前端任务列表。
+        crate::publish_window_visibility(app);
     }
 }
 

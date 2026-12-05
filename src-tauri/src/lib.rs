@@ -39,8 +39,28 @@ mod workspace_resolver;
 use config::AppPaths;
 use serena::SupervisorState;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
+
+/// 保存已通知的窗口状态，避免调整窗口大小时重复向 WebView 发送事件。
+struct WindowVisibilityState(AtomicBool);
+
+/// 将主窗口真实可见性通知前端，使隐藏及最小化时的列表停止轮询。
+pub(crate) fn publish_window_visibility(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // 只发送已确认的窗口状态，读取失败时不把未知状态伪装为隐藏。
+    if let (Ok(visible), Ok(minimized)) = (window.is_visible(), window.is_minimized()) {
+        let visible = visible && !minimized;
+        if let Some(previous) = app.try_state::<WindowVisibilityState>()
+            && previous.0.swap(visible, Ordering::Relaxed) == visible
+        {
+            return;
+        }
+        let _ = window.emit("desktop:visibility", visible);
+    }
+}
 
 struct ShutdownState {
     started: AtomicBool,
@@ -225,6 +245,7 @@ pub fn run() {
             app.manage(product);
             app.manage(broker.clone());
             app.manage(ShutdownState::default());
+            app.manage(WindowVisibilityState(AtomicBool::new(false)));
             #[cfg(target_os = "macos")]
             macos_termination::install(app.handle());
             tray::create(app.handle())?;
@@ -232,6 +253,7 @@ pub fn run() {
             if is_autostart_launch(std::env::args_os()) {
                 if let Some(window) = app.get_webview_window("main") {
                     window.hide()?;
+                    publish_window_visibility(app.handle());
                 }
             } else {
                 tray::show_main_window(app.handle());
@@ -270,6 +292,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // 原生隐藏不保证触发 WebView 可见性事件，因此显式同步窗口状态。
+            if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
+                publish_window_visibility(window.app_handle());
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let app = window.app_handle();
@@ -280,6 +306,7 @@ pub fn run() {
                     .minimize_to_tray;
                 if minimize {
                     let _ = window.hide();
+                    publish_window_visibility(app);
                 } else {
                     request_exit(app);
                 }

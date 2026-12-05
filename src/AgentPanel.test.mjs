@@ -497,48 +497,52 @@ test('configuration catalog reports stable no-workspace and unavailable states w
   assert.deepEqual(catalog.roleDefaults.development.codex, saved);
 });
 
-test('configuration catalog retries a rejected key once, preserves defaults, and caches success', async t => {
-  const timers = [];
-  const originalSetInterval = globalThis.setInterval;
-  // 只手动推进 1.5 秒业务轮询，保留 JSDOM 自身的真实计时器。
-  t.mock.method(globalThis, 'setInterval', (callback, delay, ...args) => {
-    if (delay === 1500) { timers.push(callback); return originalSetInterval(() => {}, 60_000); }
-    return originalSetInterval(callback, delay, ...args);
-  });
-  const first = deferredRoleResponse();
+test('configuration failure stays attempted through polling and visibility changes until one explicit retry succeeds', async () => {
+  const timers = capturePollingTimers();
+  const first = deferredRoleResponse(); const retryPending = deferredRoleResponse();
   const saved = { model: 'saved-model', reasoning: 'saved-reasoning' };
-  const catalog = { providers: [catalogProvider()], roleRouting: { development: 'codex' }, roleDefaults: { development: { codex: saved } } };
+  const catalog = { providers: [catalogProvider()], roleRouting: { development: 'codex', testing: 'codex', review: 'codex', analysis: 'codex', general: 'codex' }, roleDefaults: { development: { codex: saved } } };
   const available = { providerId: 'codex', models: [{ id: 'saved-model', name: 'Saved Model', isDefault: false, hidden: false, reasoningOptions: [{ id: 'saved-reasoning', name: 'Saved Reasoning' }], defaultReasoning: 'saved-reasoning' }], defaultModel: 'saved-model', reasoningOptions: [] };
-  let queries = 0, writes = 0;
-  await mount([], undefined, {}, catalog, async () => {
-    queries++;
-    return queries === 1 ? first.promise : structuredClone(available);
-  }, async () => { writes++; throw new Error('retry must not save defaults'); });
-  assert.equal(queries, 1);
-  // 首次请求仍在进行时，即使目录轮询也不能为同一个 key 启动并发请求。
-  await act(async () => timers[0]());
-  assert.equal(queries, 1);
-  await act(async () => first.reject(new Error('catalog unavailable')));
-  await flushConfigurationCatalog();
-  assert.match(document.querySelector('.agent-role-routing').textContent, /目录不可用，已保留设置/);
-  assert.deepEqual(catalog.roleDefaults.development.codex, saved);
-  assert.equal(writes, 0);
-
-  // 下一次目录轮询重试同一 key；成功后 Select 恢复，后续轮询命中成功缓存。
-  await act(async () => timers[0]());
-  await flushConfigurationCatalog();
-  const model = [...document.querySelectorAll('[role="combobox"]')].find(node => node.getAttribute('aria-label') === '开发默认模型');
-  const reasoning = [...document.querySelectorAll('[role="combobox"]')].find(node => node.getAttribute('aria-label') === '开发推理强度');
-  assert.equal(queries, 2);
-  assert.equal(model.disabled, false);
-  assert.equal(reasoning.disabled, false);
-  assert.match(model.textContent, /Saved Model/);
-  assert.match(reasoning.textContent, /Saved Reasoning/);
-  assert.deepEqual(catalog.roleDefaults.development.codex, saved);
-  assert.equal(writes, 0);
-  await act(async () => timers[0]());
-  await flushConfigurationCatalog();
-  assert.equal(queries, 2);
+  let queries = 0, writes = 0, explicitRetry = false;
+  try {
+    await mount([], undefined, {}, catalog, async () => {
+      queries++;
+      if (queries === 1) return first.promise;
+      if (!explicitRetry) throw new Error('configuration unavailable diagnostic');
+      return retryPending.promise;
+    }, async () => { writes++; throw new Error('retry must not save defaults'); });
+    assert.equal(queries, 1);
+    await timers.tick(1500); assert.equal(queries, 1);
+    await act(async () => first.reject(new Error('configuration unavailable diagnostic')));
+    await flushConfigurationCatalog();
+    assert.match(document.querySelector('.agent-role-routing').textContent, /目录不可用，已保留设置/);
+    // 状态目录持续更新，但失败的配置上下文只能由用户重试。
+    for (let index = 0; index < 5; index++) await timers.tick(1500);
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(queries, 1, '五轮状态轮询与隐藏恢复不能重启配置 Runtime');
+    const retries = document.querySelectorAll('button[aria-label="重试 Codex 模型目录"]');
+    assert.equal(retries.length, 1, '五个角色共享同一个 Provider 重试入口');
+    assert.match(document.querySelector('.agent-role-routing').textContent, /configuration unavailable diagnostic/);
+    explicitRetry = true;
+    await act(async () => { retries[0].click(); retries[0].click(); });
+    assert.equal(queries, 2);
+    assert.equal(retries[0].disabled, true);
+    await timers.tick(1500); assert.equal(queries, 2);
+    await act(async () => retryPending.resolve(available));
+    await flushConfigurationCatalog();
+    const model = [...document.querySelectorAll('[role="combobox"]')].find(node => node.getAttribute('aria-label') === '开发默认模型');
+    const reasoning = [...document.querySelectorAll('[role="combobox"]')].find(node => node.getAttribute('aria-label') === '开发推理强度');
+    assert.equal(model.disabled, false); assert.equal(reasoning.disabled, false);
+    assert.match(model.textContent, /Saved Model/); assert.match(reasoning.textContent, /Saved Reasoning/);
+    assert.deepEqual(catalog.roleDefaults.development.codex, saved); assert.equal(writes, 0);
+    for (let index = 0; index < 5; index++) await timers.tick(1500);
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(queries, 2, '成功目录继续缓存，不追加配置请求');
+    assert.equal(document.querySelector('button[aria-label="重试 Codex 模型目录"]'), null);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    await setDocumentVisible(true); timers.restore();
+  }
 });
 
 test('long role configuration menus use one scroll viewport and hide inactive state options', async () => {
@@ -1373,7 +1377,10 @@ test('task focus shows basic information; only delete is offered and deletion st
   assert.equal(calls.some(c=>['cancel','resume_pending'].includes(c.action)),false);
 });
 
-test('sidebar tasks retain only titles and compact times while hover keeps Summary DTO facts', async () => {
+test('sidebar tasks retain only titles and compact times while hover keeps Summary DTO facts', async t => {
+  // 此用例验证展示与用户分页，周期刷新由专门用例手动触发，不能受 HoverCard 等待耗时影响。
+  const timers = capturePollingTimers();
+  t.after(() => timers.restore());
   const host = navigationHost(); const project = workspace('A');
   const tasks = [
     row({ executionId: 'complete', canonicalWorkspaceRoot: project.root, prompt: '完整统计', status: 'completed', attention: 'none', usage: { totalTokens: 12531, completeness: 'complete' } }),
@@ -1958,4 +1965,316 @@ test('permission denied is a visible running activity without diagnostic', async
   assert.equal(activityLabel(row({progress: {summaryCode: 'provider.processing'}})), 'Agent 处理中');
   assert.equal(activityLabel(row({progress: {summaryCode: 'execution.finalizing'}})), '正在整理结果');
   assert.equal(activityLabel(row({progress: {summaryCode: 'execution.reconciling'}})), '正在恢复执行状态');
+});
+
+
+/** 捕获轮询时钟，手动触发而不依赖真实等待时间。 */
+function capturePollingTimers() {
+  const originals = { globalSet: globalThis.setInterval, globalClear: globalThis.clearInterval, windowSet: window.setInterval, windowClear: window.clearInterval };
+  const timers = new Map();
+  globalThis.setInterval = window.setInterval = (callback, delay) => {
+    const id = originals.globalSet(() => {}, 60_000);
+    timers.set(id, { callback, delay });
+    return id;
+  };
+  globalThis.clearInterval = window.clearInterval = id => { timers.delete(id); originals.globalClear(id); };
+  return {
+    count: delay => [...timers.values()].filter(timer => timer.delay === delay).length,
+    tick: async delay => { await act(async () => { for (const timer of [...timers.values()]) if (timer.delay === delay) timer.callback(); }); },
+    restore: () => {
+      for (const id of timers.keys()) originals.globalClear(id);
+      globalThis.setInterval = originals.globalSet; globalThis.clearInterval = originals.globalClear;
+      window.setInterval = originals.windowSet; window.clearInterval = originals.windowClear;
+    },
+  };
+}
+
+/** 切换原生文档可见性，模拟托盘和窗口恢复后的浏览器事件。 */
+async function setDocumentVisible(visible) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: visible ? 'visible' : 'hidden' });
+  await act(async () => document.dispatchEvent(new window.Event('visibilitychange')));
+}
+
+test('inactive main task page keeps its draft and leaves the visible project sidebar updating', async () => {
+  const timers = capturePollingTimers();
+  const host = navigationHost(); const project = workspace('A');
+  const props = { workspace: project, workspaces: [project], sidebarContainer: host, detailView: true };
+  const render = active => act(async () => root.render(createElement(TooltipProvider, null, createElement(AgentPanel, { ...props, active }))));
+  try {
+    const calls = await mount([row({ canonicalWorkspaceRoot: project.root, availableActions: { canCancel: false, canContinue: true, canResumePending: false } })], undefined, { ...props, active: false });
+    assert.equal(timers.count(1500), 0);
+    assert.equal(timers.count(3000), 1);
+    const initial = calls.length;
+    await timers.tick(1500); assert.equal(calls.length, initial);
+    await timers.tick(3000); assert.equal(calls.length, initial + 1);
+    await render(true);
+    assert.equal(timers.count(1500), 2);
+    await act(async () => host.querySelector('.project-task-link').click());
+    await input('切换页面后保留的草稿');
+    await render(false);
+    const hiddenCalls = calls.length;
+    await timers.tick(1500); assert.equal(calls.length, hiddenCalls);
+    await timers.tick(3000); assert.equal(calls.length, hiddenCalls + 1);
+    await render(true);
+    assert.equal(document.querySelector('#agent-continuation').value, '切换页面后保留的草稿');
+    assert.equal(calls.length, hiddenCalls + 2);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    timers.restore();
+  }
+});
+
+test('document hiding pauses both task lists and resuming refreshes immediately without overlapping requests', async () => {
+  const timers = capturePollingTimers();
+  const host = navigationHost(); const project = workspace('A');
+  try {
+    const calls = await mount([row({ canonicalWorkspaceRoot: project.root })], undefined, { workspaces: [project], sidebarContainer: host });
+    await setDocumentVisible(false);
+    assert.equal(timers.count(1500), 0); assert.equal(timers.count(3000), 0);
+    const hiddenCalls = calls.length;
+    await timers.tick(1500); await timers.tick(3000); assert.equal(calls.length, hiddenCalls);
+    await setDocumentVisible(true);
+    assert.equal(calls.length, hiddenCalls + 2);
+    const main = Promise.withResolvers(); const sidebar = Promise.withResolvers();
+    let requests = 0;
+    api.agentHistory = (_cursor, root) => { requests++; return root ? sidebar.promise : main.promise; };
+    await timers.tick(1500); await timers.tick(3000);
+    assert.equal(requests, 2);
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(requests, 2, '恢复窗口应等正在执行的请求结束');
+    api.agentHistory = async () => { requests++; return { executions: [], nextCursor: null }; };
+    await act(async () => { main.resolve({ executions: [], nextCursor: null }); sidebar.resolve({ executions: [], nextCursor: null }); });
+    assert.equal(requests, 4, '每个列表只补发一次恢复查询');
+    await act(async () => host.querySelector('.project-task-heading').click());
+    assert.equal(timers.count(3000), 0, '折叠项目应继续保持暂停');
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(timers.count(3000), 0);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    await setDocumentVisible(true);
+    timers.restore();
+  }
+});
+
+test('sidebar resume retains loaded pages and rejects stale pre-hide responses', async () => {
+  const timers = capturePollingTimers();
+  const host = navigationHost(); const project = workspace('A');
+  const tasks = Array.from({ length: 9 }, (_, index) => row({ executionId: `visibility-${index}`, canonicalWorkspaceRoot: project.root }));
+  try {
+    await mount(tasks, undefined, { active: false, workspaces: [project], sidebarContainer: host });
+    await act(async () => host.querySelector('.project-task-more').click());
+    assert.equal(host.querySelectorAll('.project-task').length, 9);
+    const pending = Promise.withResolvers(); let requests = 0;
+    api.agentHistory = () => { requests++; return pending.promise; };
+    await timers.tick(3000);
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(requests, 1);
+    const cursors = [];
+    api.agentHistory = async cursor => {
+      cursors.push(cursor);
+      return cursor ? { executions: tasks.slice(5), nextCursor: null } : { executions: tasks.slice(0, 5), nextCursor: tasks[4].executionId };
+    };
+    await act(async () => pending.resolve({ executions: [row({ executionId: 'stale-hidden-response', canonicalWorkspaceRoot: project.root })], nextCursor: null }));
+    assert.deepEqual(cursors, [null, tasks[4].executionId]);
+    assert.equal(host.querySelectorAll('.project-task').length, 9);
+    assert.ok(!host.textContent.includes('stale-hidden-response'));
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    await setDocumentVisible(true); timers.restore();
+  }
+});
+
+
+test('inactive management defers Provider catalog and temporary configuration probes until visible', async () => {
+  const timers = capturePollingTimers();
+  const project = workspace('A'); const host = navigationHost();
+  const props = { workspace: project, workspaces: [project], sidebarContainer: host };
+  const catalog = { providers: [catalogProvider({ id: 'codebuddy', displayName: 'CodeBuddy', protocol: 'ACP v1' })], roleRouting: { development: 'codebuddy' }, roleDefaults: { development: { codebuddy: { model: 'codebuddy-model', reasoning: null } } } };
+  let catalogCalls = 0; let configurationCalls = 0;
+  const render = active => act(async () => root.render(createElement(TooltipProvider, null, createElement(AgentPanel, { ...props, active }))));
+  try {
+    await mount([], undefined, { ...props, active: false }, async () => { catalogCalls++; return structuredClone(catalog); }, async providerId => {
+      configurationCalls++;
+      return { providerId, models: [{ id: 'codebuddy-model', name: 'CodeBuddy Model', isDefault: true, reasoningOptions: [], defaultReasoning: null }], defaultModel: 'codebuddy-model', reasoningOptions: [] };
+    });
+    assert.equal(catalogCalls, 0); assert.equal(configurationCalls, 0);
+    assert.equal(timers.count(3000), 1);
+    await render(true);
+    assert.equal(catalogCalls, 1); assert.equal(configurationCalls, 1);
+    assert.match(document.querySelector('.agent-provider-card').textContent, /CodeBuddy/);
+    const model = () => [...document.querySelectorAll('[role="combobox"]')].find(node => node.getAttribute('aria-label') === '开发默认模型');
+    assert.match(model().textContent, /CodeBuddy Model/);
+    await render(false);
+    await timers.tick(1500);
+    assert.equal(catalogCalls, 1); assert.equal(configurationCalls, 1);
+    await render(true);
+    assert.equal(catalogCalls, 2); assert.equal(configurationCalls, 1, '成功的模型目录沿用既有缓存，不重启临时 Runtime');
+    assert.match(model().textContent, /CodeBuddy Model/);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    timers.restore();
+  }
+});
+
+test('management resume merges one catalog refresh after an outstanding pre-hide request', async () => {
+  const timers = capturePollingTimers();
+  const catalog = { providers: [catalogProvider()], roleRouting: {} };
+  try {
+    await mount([], undefined, {}, catalog);
+    const pending = Promise.withResolvers(); let catalogCalls = 0;
+    api.agentProviderCatalog = () => { catalogCalls++; return pending.promise; };
+    await timers.tick(1500);
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(catalogCalls, 1);
+    api.agentProviderCatalog = async () => { catalogCalls++; return { ...catalog, providers: [catalogProvider({ version: 'fresh-version' })] }; };
+    await act(async () => pending.resolve({ ...catalog, providers: [catalogProvider({ version: 'stale-version' })] }));
+    assert.equal(catalogCalls, 2);
+    assert.match(document.querySelector('.agent-provider-card').textContent, /fresh-version/);
+    assert.doesNotMatch(document.querySelector('.agent-provider-card').textContent, /stale-version/);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    await setDocumentVisible(true); timers.restore();
+  }
+});
+
+
+test('task detail preserves live snapshots while hidden management defers Provider catalog and Runtime probes', async () => {
+  const timers = capturePollingTimers(); const project = workspace('A'); const host = navigationHost();
+  const task = row({ canonicalWorkspaceRoot: project.root, status: 'running' });
+  const catalog = { providers: [catalogProvider({ id: 'codebuddy', displayName: 'CodeBuddy' })], roleRouting: { development: 'codebuddy' } };
+  let catalogCalls = 0; let configurationCalls = 0;
+  const props = { workspace: project, workspaces: [project], sidebarContainer: host };
+  const render = (active, detailView) => root.render(createElement(TooltipProvider, null, createElement(AgentPanel, { ...props, active, detailView, onShowTask: () => render(true, true) })));
+  try {
+    const calls = await mount([task], undefined, { ...props, active: false, onShowTask: () => render(true, true) }, async () => { catalogCalls++; return structuredClone(catalog); }, async providerId => {
+      configurationCalls++; return { providerId, models: [], defaultModel: null, reasoningOptions: [] };
+    });
+    await act(async () => host.querySelector('.project-task-link').click());
+    assert.ok(document.querySelector('.agent-detail'));
+    assert.equal(catalogCalls, 0); assert.equal(configurationCalls, 0);
+    assert.equal(timers.count(1500), 1, '详情仅保留执行状态轮询');
+    const reads = calls.length;
+    await timers.tick(1500); await timers.tick(3000);
+    assert.equal(calls.length, reads + 2, '详情执行快照与可见侧栏继续刷新');
+    assert.equal(catalogCalls, 0); assert.equal(configurationCalls, 0);
+    await act(async () => render(true, false));
+    assert.equal(catalogCalls, 1); assert.equal(configurationCalls, 1);
+    assert.equal(timers.count(1500), 2, '返回管理页立即恢复目录与执行状态轮询');
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    timers.restore();
+  }
+});
+
+test('returning from task detail waits for one pre-detail catalog request before refreshing management', async () => {
+  const timers = capturePollingTimers(); const project = workspace('A'); const host = navigationHost();
+  const catalog = { providers: [catalogProvider()], roleRouting: {} };
+  const props = { workspace: project, workspaces: [project], sidebarContainer: host };
+  const render = detailView => act(async () => root.render(createElement(TooltipProvider, null, createElement(AgentPanel, { ...props, detailView }))));
+  try {
+    await mount([row({ canonicalWorkspaceRoot: project.root })], undefined, props, catalog);
+    const pending = Promise.withResolvers(); let catalogCalls = 0;
+    api.agentProviderCatalog = () => { catalogCalls++; return pending.promise; };
+    await timers.tick(1500);
+    await act(async () => host.querySelector('.project-task-link').click());
+    assert.ok(document.querySelector('.agent-detail'));
+    assert.equal(timers.count(1500), 1);
+    await timers.tick(1500);
+    assert.equal(catalogCalls, 1, '查看详情不启动新的管理目录查询');
+    await render(false);
+    assert.equal(catalogCalls, 1, '返回管理页时等候旧目录请求，不能重叠');
+    api.agentProviderCatalog = async () => { catalogCalls++; return { ...catalog, providers: [catalogProvider({ version: 'fresh-after-detail' })] }; };
+    await act(async () => pending.resolve({ ...catalog, providers: [catalogProvider({ version: 'stale-before-detail' })] }));
+    assert.equal(catalogCalls, 2);
+    assert.match(document.querySelector('.agent-provider-card').textContent, /fresh-after-detail/);
+    assert.doesNotMatch(document.querySelector('.agent-provider-card').textContent, /stale-before-detail/);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    timers.restore();
+  }
+});
+
+
+test('returning to a failed Provider role preserves its attempted state and saved defaults', async () => {
+  const timers = capturePollingTimers();
+  const catalog = { providers: [catalogProvider(), catalogProvider({ id: 'other', displayName: 'Other' })], roleRouting: { development: 'codex' }, roleDefaults: { development: { codex: { model: 'saved-model', reasoning: 'saved-reasoning' } } } };
+  const calls = [];
+  try {
+    await mount([], undefined, {}, catalog, async providerId => { calls.push(providerId); throw new Error(`unavailable ${providerId}`); });
+    api.agentProviderSetRoleRoute = async (role, providerId) => {
+      catalog.roleRouting[role] = providerId;
+      return { ...roleSettings(catalog.roleRouting), roleDefaults: catalog.roleDefaults };
+    };
+    await chooseRole('development', 'Other');
+    await chooseRole('development', 'Codex');
+    for (let index = 0; index < 5; index++) await timers.tick(1500);
+    assert.deepEqual(calls, ['codex', 'other']);
+    assert.deepEqual(catalog.roleDefaults.development.codex, { model: 'saved-model', reasoning: 'saved-reasoning' });
+    assert.equal(document.querySelectorAll('button[aria-label="重试 Codex 模型目录"]').length, 1);
+    assert.equal(document.querySelector('button[aria-label="重试 Other 模型目录"]'), null);
+    assert.match(document.querySelector('.agent-role-routing').textContent, /unavailable codex/);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    timers.restore();
+  }
+});
+
+test('configuration attempts isolate workspace generations and late replies cannot replace the selected context', async () => {
+  const timers = capturePollingTimers(); const host = navigationHost();
+  const firstWorkspace = { ...workspace('A'), generation: 1 };
+  const nextGeneration = { ...firstWorkspace, generation: 2 };
+  const otherWorkspace = { ...workspace('B'), generation: 1 };
+  const catalog = { providers: [catalogProvider()], roleRouting: { development: 'codex' }, roleDefaults: { development: { codex: { model: 'shared-model', reasoning: null } } } };
+  const requests = [];
+  const available = name => ({ providerId: 'codex', models: [{ id: 'shared-model', name, reasoningOptions: [], defaultReasoning: null }], defaultModel: 'shared-model', reasoningOptions: [] });
+  const render = selected => act(async () => root.render(createElement(TooltipProvider, null, createElement(AgentPanel, { workspace: selected, workspaces: [firstWorkspace, otherWorkspace], sidebarContainer: host }))));
+  const model = () => [...document.querySelectorAll('[role="combobox"]')].find(node => node.getAttribute('aria-label') === '开发默认模型');
+  try {
+    await mount([], undefined, { workspace: firstWorkspace, sidebarContainer: host }, catalog, (providerId, workspaceId) => {
+      const pending = deferredRoleResponse(); requests.push({ providerId, workspaceId, ...pending }); return pending.promise;
+    });
+    await render({ ...firstWorkspace, name: 'Renamed without generation change' });
+    assert.equal(requests.length, 1);
+    await render(nextGeneration); assert.equal(requests.length, 2);
+    await render(otherWorkspace); assert.equal(requests.length, 3);
+    await act(async () => requests[2].resolve(available('Current B Model')));
+    await act(async () => { requests[0].reject(new Error('old workspace generation unavailable')); requests[1].resolve(available('Generation Two Model')); });
+    assert.equal(model().textContent, 'Current B Model');
+    assert.doesNotMatch(document.querySelector('.agent-role-routing').textContent, /old workspace generation unavailable/);
+    await render(firstWorkspace);
+    assert.equal(requests.length, 3, '回到失败代次不会自动重试');
+    assert.equal(model().disabled, true);
+    assert.match(document.querySelector('.agent-role-routing').textContent, /old workspace generation unavailable/);
+    await act(async () => document.querySelector('button[aria-label="重试 Codex 模型目录"]').click());
+    assert.equal(requests.length, 4);
+    await act(async () => requests[3].resolve(available('Recovered Generation One Model')));
+    assert.equal(model().textContent, 'Recovered Generation One Model');
+    await render(nextGeneration);
+    assert.equal(model().textContent, 'Generation Two Model');
+    assert.equal(requests.length, 4, '成功的其它代次目录仍命中缓存');
+    assert.deepEqual(requests.map(({ providerId, workspaceId }) => ({ providerId, workspaceId })), [{ providerId: 'codex', workspaceId: 'A' }, { providerId: 'codex', workspaceId: 'A' }, { providerId: 'codex', workspaceId: 'B' }, { providerId: 'codex', workspaceId: 'A' }]);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    timers.restore();
+  }
+});
+
+test('unregistered bound Provider keeps one explicit retry entry and preserves repeated failure diagnostics', async () => {
+  const timers = capturePollingTimers(); let queries = 0;
+  const catalog = { providers: [], roleRouting: { development: 'future-provider', testing: 'future-provider' } };
+  try {
+    await mount([], undefined, {}, catalog, async () => { queries++; throw new Error(`configuration failure ${queries}`); });
+    const retry = () => document.querySelector('button[aria-label="重试 future-provider 模型目录"]');
+    assert.equal(document.querySelectorAll('button[aria-label="重试 future-provider 模型目录"]').length, 1);
+    await act(async () => retry().click());
+    assert.equal(queries, 2);
+    for (let index = 0; index < 5; index++) await timers.tick(1500);
+    await setDocumentVisible(false); await setDocumentVisible(true);
+    assert.equal(queries, 2);
+    assert.equal(retry().disabled, false);
+    assert.match(document.querySelector('.agent-role-routing').textContent, /configuration failure 2/);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    await setDocumentVisible(true); timers.restore();
+  }
 });

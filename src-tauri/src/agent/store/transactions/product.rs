@@ -11,6 +11,22 @@ mod work;
 pub use work::WorkExecutionContext;
 use work::{create_with_work, require_membership, require_retry_context, validate_new_work};
 
+/// 全局首屏只读取按时间排序的索引前六项。
+const HISTORY_GLOBAL_FIRST: &str =
+    "SELECT id FROM executions ORDER BY created_at DESC,id DESC LIMIT 6";
+/// 行值比较保留相同时间戳的 ID 次序，并直接定位下一页起点。
+const HISTORY_GLOBAL_NEXT: &str = "SELECT id FROM executions WHERE (created_at,id)<(?1,?2) ORDER BY created_at DESC,id DESC LIMIT 6";
+/// 单项目首屏直接定位复合索引中的项目范围。
+const HISTORY_WORKSPACE_FIRST: &str = "SELECT id FROM executions WHERE canonical_workspace_root=?1 ORDER BY created_at DESC,id DESC LIMIT 6";
+/// 项目与游标均为确定条件，不扫描其他项目或已翻过的历史。
+const HISTORY_WORKSPACE_NEXT: &str = "SELECT id FROM executions WHERE canonical_workspace_root=?1 AND (created_at,id)<(?2,?3) ORDER BY created_at DESC,id DESC LIMIT 6";
+/// SQLite 可能偏好唯一主键后回表，显式选择覆盖索引避免遍历游标记录的大正文。
+const HISTORY_CURSOR_KEY: &str =
+    "SELECT created_at,id FROM executions INDEXED BY executions_history_cursor WHERE id=?1";
+
+#[cfg(test)]
+mod history_tests;
+
 #[derive(Clone, Debug)]
 pub struct WorkspaceSnapshot {
     pub id: String,
@@ -136,6 +152,8 @@ fn create_fresh_with_work(
 #[derive(Debug)]
 pub struct ProductSnapshot {
     pub execution: ExecutionRecord,
+    /// 结果存在性独立于正文装载，摘要不使用伪造的空正文占位。
+    pub result_available: bool,
     /// 与 Execution 同一读取事务取得的冻结角色，不从当前路由策略推断。
     pub task_role: String,
     /// 已在 product_read 的 LEFT JOIN 中验证的公共 Usage；None 表示历史无行。
@@ -346,18 +364,36 @@ impl StateStore {
         .await?
     }
 
-    /// Desktop history cursor: creation time plus exact identity, never OFFSET.
+    /// 桌面历史以创建时间与 ID 稳定分页，每种筛选分别使用覆盖索引。
     pub async fn product_history_ids(
         &self,
         before: Option<String>,
         workspace: Option<String>,
     ) -> Result<Vec<String>, String> {
         self.read(move |c| {
-            let cursor = before.map(|id| c.query_row("SELECT created_at,id FROM executions WHERE id=?1", [id], |r| Ok((r.get::<_,i64>(0)?, r.get::<_,String>(1)?)))).transpose()?;
-            let (time, id) = cursor.map_or((None, None), |(t, id)| (Some(t), Some(id)));
-            let mut q = c.prepare("SELECT id FROM executions WHERE (?1 IS NULL OR created_at<?1 OR (created_at=?1 AND id<?2)) AND (?3 IS NULL OR canonical_workspace_root=?3) ORDER BY created_at DESC,id DESC LIMIT 6")?;
-            q.query_map(params![time,id,workspace], |r| r.get(0))?.collect()
-        }).await
+            let cursor = before
+                .map(|id| {
+                    c.query_row(HISTORY_CURSOR_KEY, [id], |row| {
+                        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                    })
+                })
+                .transpose()?;
+            // 明确分开首/后页及项目条件，避免可空 OR 条件阻止复合索引定位。
+            let (sql, values): (&str, Vec<rusqlite::types::Value>) = match (workspace, cursor) {
+                (None, None) => (HISTORY_GLOBAL_FIRST, Vec::new()),
+                (None, Some((time, id))) => (HISTORY_GLOBAL_NEXT, vec![time.into(), id.into()]),
+                (Some(root), None) => (HISTORY_WORKSPACE_FIRST, vec![root.into()]),
+                (Some(root), Some((time, id))) => (
+                    HISTORY_WORKSPACE_NEXT,
+                    vec![root.into(), time.into(), id.into()],
+                ),
+            };
+            let mut query = c.prepare_cached(sql)?;
+            query
+                .query_map(rusqlite::params_from_iter(values), |row| row.get(0))?
+                .collect()
+        })
+        .await
     }
 
     /// 只读统计所有未进入产品终态的 Execution，供 Host 状态展示复用。
@@ -608,12 +644,26 @@ impl StateStore {
             id.into(),
         ))
     }
+    /// 为既有业务调用保留包含正文的完整产品快照。
     pub async fn product_read(
         &self,
         id: Option<String>,
         agent: Option<String>,
         workspace: Option<String>,
         limit: u32,
+    ) -> Result<Vec<ProductSnapshot>, String> {
+        self.product_read_with_result(id, agent, workspace, limit, true)
+            .await
+    }
+
+    /// 保持业务完整读取契约，产品摘要可显式禁止装载结果正文。
+    pub(crate) async fn product_read_with_result(
+        &self,
+        id: Option<String>,
+        agent: Option<String>,
+        workspace: Option<String>,
+        limit: u32,
+        include_result: bool,
     ) -> Result<Vec<ProductSnapshot>, String> {
         self.read(move |c| {
             let tx=c.unchecked_transaction()?;
@@ -636,7 +686,7 @@ impl StateStore {
             let mut q=tx.prepare(query)?;
             let rows=q.query_map(params![id,agent,workspace,limit],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,Option<i64>>(3)?,super::super::usage::execution_usage_snapshot_from_left_join(r,4)?,r.get::<_,String>(16)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
             rows.into_iter().map(|(id,created_at,updated_at,completed_at,usage,task_role)|{
-                let row=execution_record(&tx,&id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+                let (row,result_available)=execution_record_projection(&tx,&id,include_result)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
                 if usage.as_ref().is_some_and(|usage| usage.execution_id != row.id || usage.provider_id.as_str() != row.provider) {
                     // 持久化 public Usage 不得与 Execution identity 拼接为一个伪造事实。
                     return Err(rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(std::io::Error::new(std::io::ErrorKind::InvalidData, "PERSISTED_USAGE_IDENTITY_MISMATCH"))));
@@ -646,7 +696,7 @@ impl StateStore {
                 let claimed:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM workspace_claims WHERE execution_id=?1 OR canonical_workspace_root=?2)",params![id,row.canonical_workspace_root],|r|r.get(0))?;
                 let busy:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM executions WHERE agent_id=?1 AND status NOT IN ('completed','failed','cancelled','interrupted'))",[&row.agent_id],|r|r.get(0))?;
                 let runtime_attempt_exists:bool=crate::agent::store::runtime_attempts::runtime_attempt_exists(&tx,&id)?;
-                Ok(ProductSnapshot{execution:row,task_role,usage,thread_name,owns_claim:owns,runtime_attempt_exists,claim_free:!claimed,agent_free:!busy,created_at,updated_at,completed_at})
+                Ok(ProductSnapshot{execution:row,result_available,task_role,usage,thread_name,owns_claim:owns,runtime_attempt_exists,claim_free:!claimed,agent_free:!busy,created_at,updated_at,completed_at})
             }).collect()
         }).await
     }

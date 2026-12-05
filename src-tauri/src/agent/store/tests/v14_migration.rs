@@ -28,7 +28,7 @@ fn v13_to_v14_preserves_rows_and_leaves_effective_profile_null() {
 
     migrate(&mut connection).unwrap();
 
-    assert_version(&connection, 14);
+    assert_version(&connection, 15);
     assert_eq!(
         connection
             .prepare("SELECT execution_profile_json FROM executions ORDER BY id")

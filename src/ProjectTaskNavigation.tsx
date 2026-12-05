@@ -12,6 +12,7 @@ import type { ExecutionView, Workspace } from "./types";
 import { toast } from "sonner";
 
 type Props = {
+  pollingEnabled?: boolean;
   workspaces: Workspace[];
   hiddenIds: string[];
   selectedId?: string;
@@ -81,7 +82,8 @@ function TaskItem({ row, workspace, selected, onSelect, onDelete }: {
   </li>;
 }
 
-function ProjectTasks({ workspace, hiddenIds, selectedId, onSelect, onDelete, menuOpen, onMenuOpenChange, onEditWorkspace, onRemoveWorkspace }: Omit<Props, "workspaces" | "onWorkspaceRename" | "onWorkspaceRemove"> & {
+/** 项目分组仅在展开且窗口可见时刷新，隐藏期间保留已加载分页。 */
+function ProjectTasks({ workspace, hiddenIds, selectedId, onSelect, onDelete, menuOpen, onMenuOpenChange, onEditWorkspace, onRemoveWorkspace, pollingEnabled = true }: Omit<Props, "workspaces" | "onWorkspaceRename" | "onWorkspaceRemove"> & {
   workspace: Workspace;
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
@@ -98,15 +100,20 @@ function ProjectTasks({ workspace, hiddenIds, selectedId, onSelect, onDelete, me
   const [loadingMore, setLoadingMore] = useState(false);
   const pages = useRef(1);
   const waiting = useRef(false);
+  const refreshAgain = useRef<(() => void) | null>(null);
   const generation = useRef(0);
   const listId = useId();
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded || !pollingEnabled) return;
     const version = ++generation.current;
     let disposed = false;
-    async function refresh() {
-      if (waiting.current) return;
+    async function refresh(afterPending = false) {
+      if (disposed) return;
+      if (waiting.current) {
+        if (afterPending) refreshAgain.current = () => { void refresh(); };
+        return;
+      }
       waiting.current = true;
       setRefreshing(true);
       try {
@@ -122,15 +129,28 @@ function ProjectTasks({ workspace, hiddenIds, selectedId, onSelect, onDelete, me
         setRows(next); setCursor(after); setLoaded(true); setError("");
       } catch {
         if (!disposed) setError("任务加载失败");
-      } finally { if (generation.current === version) { waiting.current = false; setRefreshing(false); } }
+      } finally {
+        waiting.current = false;
+        if (!disposed) setRefreshing(false);
+        // 旧请求结束后只补发一次当前分组刷新，恢复窗口不会与旧请求重叠。
+        const queuedRefresh = refreshAgain.current;
+        refreshAgain.current = null;
+        queuedRefresh?.();
+      }
     }
-    void refresh();
+    void refresh(true);
     const timer = window.setInterval(() => void refresh(), 3000);
-    return () => { disposed = true; generation.current = version + 1; waiting.current = false; window.clearInterval(timer); };
-  }, [workspace.root, expanded]);
+    return () => {
+      disposed = true;
+      generation.current = version + 1;
+      refreshAgain.current = null;
+      setRefreshing(false); setLoadingMore(false);
+      window.clearInterval(timer);
+    };
+  }, [workspace.root, expanded, pollingEnabled]);
 
   async function more() {
-    if (!cursor || waiting.current) return;
+    if (!cursor || waiting.current || !expanded || !pollingEnabled) return;
     const version = generation.current;
     waiting.current = true; setLoadingMore(true); setMoreError("");
     try {
@@ -139,7 +159,13 @@ function ProjectTasks({ workspace, hiddenIds, selectedId, onSelect, onDelete, me
       setRows(old => [...old, ...result.executions.filter(row => !old.some(existing => existing.executionId === row.executionId))]);
       pages.current++; setCursor(result.nextCursor); setMoreError("");
     } catch { if (version === generation.current) setMoreError("加载更多失败，请重试"); }
-    finally { if (version === generation.current) { waiting.current = false; setLoadingMore(false); } }
+    finally {
+      waiting.current = false;
+      if (version === generation.current) setLoadingMore(false);
+      const queuedRefresh = refreshAgain.current;
+      refreshAgain.current = null;
+      queuedRefresh?.();
+    }
   }
 
   const visible = rows.filter(row => !hiddenIds.includes(row.executionId));

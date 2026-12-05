@@ -99,7 +99,7 @@ fn frozen_v12_to_current_preserves_all_values_and_reopens_without_backfill() {
     for _ in 0..2 {
         let store = open(directory.path());
         let connection = store.connection.lock().unwrap();
-        assert_version(&connection, 14);
+        assert_version(&connection, 15);
         for (table, values) in &before {
             let mut expected = values.clone();
             if table == "executions" {
@@ -114,7 +114,14 @@ fn frozen_v12_to_current_preserves_all_values_and_reopens_without_backfill() {
         let historical_objects: Vec<_> = schema_objects(&connection)
             .into_iter()
             .filter(|(_, name, _)| {
-                !name.starts_with("codebuddy_execution_") && name != "executions"
+                !name.starts_with("codebuddy_execution_")
+                    && name != "executions"
+                    // v15 仅新增这三个已在专门迁移测试中逐项验证的历史索引。
+                    && ![
+                        "executions_history_created",
+                        "executions_history_workspace_created",
+                        "executions_history_cursor",
+                    ].contains(&name.as_str())
             })
             .collect();
         let original_historical: Vec<_> = objects
@@ -164,7 +171,7 @@ fn v0_and_historical_databases_reach_current_without_private_rows() {
         v11_fixture::frozen_v11_connection(&directory.path().join("historical.db"));
     for mut connection in [fresh, historical_v9, historical_v11] {
         migrate(&mut connection).unwrap();
-        assert_version(&connection, 14);
+        assert_version(&connection, 15);
         assert_eq!(
             connection
                 .query_row(
@@ -179,24 +186,24 @@ fn v0_and_historical_databases_reach_current_without_private_rows() {
     }
 }
 
-/// 未来 v15 明确拒绝，连接重新打开也不得修改版本、对象和历史值。
+/// 未来 v16 明确拒绝，连接重新打开也不得修改版本、对象和历史值。
 #[tokio::test]
-async fn future_v15_is_rejected_without_mutation() {
+async fn future_v16_is_rejected_without_mutation() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("agent-state.db");
     let mut connection = frozen_v12_connection(&path);
-    connection.pragma_update(None, "user_version", 15).unwrap();
+    connection.pragma_update(None, "user_version", 16).unwrap();
     let before = schema_objects(&connection);
     let values = table_values(&connection, "executions");
     assert_eq!(
         migrate(&mut connection).unwrap_err(),
-        "unsupported agent state schema version: 15"
+        "unsupported agent state schema version: 16"
     );
     assert_eq!(schema_objects(&connection), before);
-    assert_version(&connection, 15);
+    assert_version(&connection, 16);
     drop(connection);
     assert!(
-        matches!(StateStore::open(directory.path().into()).await, Err(error) if error.contains("unsupported agent state schema version: 15"))
+        matches!(StateStore::open(directory.path().into()).await, Err(error) if error.contains("unsupported agent state schema version: 16"))
     );
     let connection = Connection::open(path).unwrap();
     assert_eq!(schema_objects(&connection), before);
@@ -205,7 +212,7 @@ async fn future_v15_is_rejected_without_mutation() {
         connection
             .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             .unwrap(),
-        15
+        16
     );
 }
 

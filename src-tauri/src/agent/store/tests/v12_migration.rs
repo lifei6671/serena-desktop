@@ -79,7 +79,7 @@ fn frozen_v11_to_v12_preserves_every_historical_field() {
         connection
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap(),
-        14
+        15
     );
     for (table, old) in tables.iter().zip(&before) {
         let after = rows_by_column(&connection, table);
@@ -261,9 +261,28 @@ fn v12_preserves_schema_objects_foreign_keys_and_safety_triggers() {
         .collect();
 
     migrate(&mut connection).unwrap();
-    let added: Vec<_> = objects(&connection)
+    let history_indexes = [
+        "executions_history_created",
+        "executions_history_cursor",
+        "executions_history_workspace_created",
+    ];
+    let after = objects(&connection);
+    // v15 只能额外加入这三个覆盖索引，原有对象及后续外键/触发器断言继续逐项校验。
+    let actual_indexes = after
+        .iter()
+        .filter(|(_, name)| history_indexes.contains(&name.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    let expected_indexes = history_indexes
+        .iter()
+        .map(|name| ("index".to_owned(), (*name).to_owned()))
+        .collect::<Vec<_>>();
+    assert_eq!(actual_indexes, expected_indexes);
+    let added: Vec<_> = after
         .into_iter()
-        .filter(|(_, name)| !name.starts_with("codebuddy_execution_"))
+        .filter(|(_, name)| {
+            !name.starts_with("codebuddy_execution_") && !history_indexes.contains(&name.as_str())
+        })
         .collect();
     assert_eq!(added, before);
     for (table, old) in child_tables.iter().zip(old_fks) {

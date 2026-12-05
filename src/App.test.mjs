@@ -542,10 +542,16 @@ test('Serena runtime status and Broker port stay distinct while historical diagn
   assert.equal(serenaRow().querySelector('.status-component-state').dataset.tone, 'inactive');
 });
 
-test('task detail clears the Agent main-navigation selection until returning to the list', async () => {
+test('task detail clears the Agent main-navigation selection until returning to the list', async t => {
   const project = { id: 'P', name: 'Task project', root: 'E:/task-project' };
+  const originalCatalog = api.agentProviderCatalog; const originalConfiguration = api.agentProviderConfigurationCatalog;
+  let catalogCalls = 0; let configurationCalls = 0;
+  // 首页直接进入详情时，隐藏的管理区域不能探测 Provider 配置。
+  api.agentProviderCatalog = async () => { catalogCalls++; return { providers: [], roleRouting: { development: 'codebuddy' } }; };
+  api.agentProviderConfigurationCatalog = async providerId => { configurationCalls++; return { providerId, models: [], defaultModel: null, reasoningOptions: [] }; };
+  t.after(() => { api.agentProviderCatalog = originalCatalog; api.agentProviderConfigurationCatalog = originalConfiguration; });
   const config = { agentProviders: providerSettingsFixture(), agentEnabled: true, broker: { enabled: true, port: 9120, allowLan: false }, workspaces: [project], serenaPath: null, port: 9121, dashboardEnabled: true, openDashboardOnLaunch: false, autoStartServer: true, minimizeToTray: true };
-  const snapshot = { config, git: { available: true, status: 'available' }, serverStatus: 'running', installation: null, activeInstallation: { state: 'standard', version: '1.7.0' }, managedRuntimePresent: true, managedProcessPresent: true, activePort: 9121, autostartEnabled: false, codegraphVersion: '1.6.0' };
+  const snapshot = { config, desktopSelectedWorkspace: project, git: { available: true, status: 'available' }, serverStatus: 'running', installation: null, activeInstallation: { state: 'standard', version: '1.7.0' }, managedRuntimePresent: true, managedProcessPresent: true, activePort: 9121, autostartEnabled: false, codegraphVersion: '1.6.0' };
   const task = { executionId: 'task-1', agentId: 'agent-1', workspaceId: 'P', canonicalWorkspaceRoot: project.root, prompt: '验证任务详情导航', status: 'completed', attention: 'none', revision: 'R1', resultAvailable: false, finalResult: null, provider: { id: 'codex', displayName: 'Codex', version: null }, taskRole: 'general', executionProfile: { model: null, reasoning: null }, effectiveExecutionProfile: null, providerSessionLabel: null, usage: { inputTokens: null, cachedInputTokens: null, cacheWriteInputTokens: null, outputTokens: null, reasoningTokens: null, totalTokens: null, modelContextWindow: null, completeness: 'unknown', usageRevision: 0, updatedAt: null }, progress: { phase: 'terminal', summaryCode: null, activityPhase: null, toolCategory: null, lastActivityAt: null, activityAgeMs: null, silenceLevel: null }, nextAction: null, dispatchState: 'accepted', threadId: null, threadName: null, turnId: null, providerTerminalStatus: null, errorCode: null, errorMessage: null, resultCompleteness: 'none', interruptRequested: false, interruptAcknowledged: false, interruptTimedOut: false, createdAt: 1000, updatedAt: 2000, completedAt: 3000, availableActions: { canCancel: false, canContinue: false, canResumePending: false } };
   api.getState = async () => structuredClone(snapshot);
   api.broker = async () => ({ running: true, port: 9120, listenAddress: '127.0.0.1', lanEndpoints: [], projects: [project], projectSources: [], syncWarnings: [], activeWorkspace: project, codegraph: { status: 'ready' } });
@@ -562,9 +568,11 @@ test('task detail clears the Agent main-navigation selection until returning to 
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
   const agentNavigation = [...document.querySelectorAll('nav[aria-label="主导航"] button')].find(button => button.textContent === 'Agent 管理');
   assert.ok(document.querySelector('.agent-detail'));
+  assert.equal(catalogCalls, 0); assert.equal(configurationCalls, 0);
   assert.equal(agentNavigation.getAttribute('aria-current'), null);
   assert.equal(document.querySelector('.project-task-link').getAttribute('aria-current'), 'page');
   await act(async () => agentNavigation.click());
+  assert.equal(catalogCalls, 1); assert.equal(configurationCalls, 1);
   assert.equal(document.querySelector('#agent-prompt'), null);
   assert.equal(document.querySelector('.agent-history'), null);
   assert.ok(document.querySelector('.agent-providers'));
@@ -1544,5 +1552,51 @@ test('MCP Only listener controls use the broker running state', async () => {
   } finally {
     api.remoteStart = originalStart;
     api.remoteStop = originalStop;
+  }
+});
+
+
+test('host page changes pause main Agent queries while preserving mounted management and live sidebar', async () => {
+  const originals = { ...api };
+  const originalSetInterval = globalThis.setInterval; const originalClearInterval = globalThis.clearInterval;
+  const originalWindowSet = window.setInterval; const originalWindowClear = window.clearInterval;
+  const timers = new Map();
+  // 捕获应用各处的真实轮询回调，验证路由传参而不是依赖等待时间。
+  globalThis.setInterval = window.setInterval = (callback, delay) => {
+    const id = originalSetInterval(() => {}, 60_000); timers.set(id, { callback, delay }); return id;
+  };
+  globalThis.clearInterval = window.clearInterval = id => { timers.delete(id); originalClearInterval(id); };
+  const project = { id: 'polling-W', name: 'Polling project', root: 'E:/polling-project', generation: 1 };
+  const config = { agentProviders: providerSettingsFixture(), agentEnabled: true, remoteSourceWriteEnabled: false, agentSuccessNotificationEnabled: true, agentFailureNotificationEnabled: true, agentSystemNotificationEnabled: true, agentSoundEnabled: true, broker: { enabled: false, port: 19120, allowLan: false }, workspaces: [project], desktopSelectedWorkspaceId: project.id, serenaPath: null, port: 19121, dashboardEnabled: true, openDashboardOnLaunch: false, autoStartServer: true, minimizeToTray: true };
+  const snapshot = { config, desktopSelectedWorkspace: project, git: { available: false, status: 'missing' }, serverStatus: 'stopped', installation: null, activeInstallation: null, managedRuntimePresent: false, managedProcessPresent: false, activePort: 19121, autostartEnabled: false, codegraphVersion: null };
+  const historyRoots = [];
+  api.getState = async () => structuredClone(snapshot);
+  api.broker = async () => ({ running: false, projects: [{ ...project, configured: true }], projectSources: [], syncWarnings: [], activeWorkspace: null, codegraph: null });
+  api.agentHistory = async (_cursor, root = null) => { historyRoots.push(root); return { executions: [], nextCursor: null }; };
+  api.remoteState = async () => ({ mode: 'mcp_only', status: 'stopped', publicContext: null, lastError: null, authorizedClients: 0, pending: [], active: false });
+  const navigate = async label => act(async () => [...document.querySelectorAll('nav[aria-label="主导航"] button')].find(button => button.textContent === label).click());
+  const tick = async delay => act(async () => { for (const timer of [...timers.values()]) if (timer.delay === delay) timer.callback(); });
+  try {
+    root = createRoot(document.getElementById('root'));
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(App))));
+    assert.deepEqual(historyRoots, [project.root], '首页仅刷新可见项目侧栏');
+    await navigate('Agent 管理');
+    assert.equal(historyRoots.filter(value => value === null).length, 1);
+    const managementPage = document.querySelector('.agent-page');
+    await navigate('首页');
+    const mainReads = historyRoots.filter(value => value === null).length;
+    const sidebarReads = historyRoots.filter(value => value === project.root).length;
+    await tick(1500); await tick(3000);
+    assert.equal(historyRoots.filter(value => value === null).length, mainReads);
+    assert.equal(historyRoots.filter(value => value === project.root).length, sidebarReads + 1);
+    await navigate('Agent 管理');
+    assert.equal(document.querySelector('.agent-page'), managementPage);
+    assert.equal(historyRoots.filter(value => value === null).length, mainReads + 1);
+  } finally {
+    if (root) await act(async () => root.unmount()); root = null;
+    for (const id of timers.keys()) originalClearInterval(id);
+    globalThis.setInterval = originalSetInterval; globalThis.clearInterval = originalClearInterval;
+    window.setInterval = originalWindowSet; window.clearInterval = originalWindowClear;
+    Object.assign(api, originals);
   }
 });
